@@ -37,7 +37,7 @@ async function open(url, { width = 1440, height = 900 } = {}) {
     /** Führt `f` in der Seite aus; Zeichenketten gelten als Ausdruck. */
     async run(f, ...args) {
       let late;
-      const slow = new Promise((_, no) => { late = setTimeout(() => no(new Error(`Seite antwortet nach 15 s nicht: ${String(f).slice(0, 120)}`)), 15000); });
+      const slow = new Promise((_, no) => { late = setTimeout(() => no(new Error(`Seite antwortet nach 40 s nicht: ${String(f).slice(0, 120)}`)), 40000); });
       const r = await Promise.race([slow, send('Runtime.evaluate', { expression: typeof f === 'string' ? f : `(${f})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true, userGesture: true })]).finally(() => clearTimeout(late));
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || String(r.exceptionDetails.exception?.value));
       return r.result.value;

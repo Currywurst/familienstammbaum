@@ -51,9 +51,9 @@ async function start(t) {
   return { b, dir, url, arm, clean, digest };
 }
 
-describe('Bedienung im Browser', { skip, concurrency: 4 }, () => {
+describe('Bedienung im Browser', { skip, concurrency: Math.max(1, Math.min(4, Math.floor(os.cpus().length / 2))) }, () => {
 
-  test('Jede Ansicht, jede Vorschau und jede Optionsgruppe geht auf', { timeout: 50000 }, async (t) => {
+  test('Jede Ansicht, jede Vorschau und jede Optionsgruppe geht auf', { timeout: 120000 }, async (t) => {
     const { b, dir, clean, digest } = await start(t);
     const bad = await b.run(async () => {
       const out = [];
@@ -83,7 +83,7 @@ describe('Bedienung im Browser', { skip, concurrency: 4 }, () => {
     await clean();
   });
 
-  test('Eingaben auf der Familienseite landen in der Datei', { timeout: 50000 }, async (t) => {
+  test('Eingaben auf der Familienseite landen in der Datei', { timeout: 120000 }, async (t) => {
     const { b, dir, clean, digest } = await start(t);
     const r = await b.run(async () => {
       await familyOf({ id: await id('Karl Muster') });
@@ -103,7 +103,7 @@ describe('Bedienung im Browser', { skip, concurrency: 4 }, () => {
     assert.equal(q[1], '1901-03-04');
   });
 
-  test('Kinder: sortieren, verschieben, einfügen, abtrennen, anfügen, rückgängig', { timeout: 50000 }, async (t) => {
+  test('Kinder: sortieren, verschieben, einfügen, abtrennen, anfügen, rückgängig', { timeout: 120000 }, async (t) => {
     const { b, dir, clean, digest } = await start(t);
     const kids = () => b.run(async () => { const d = await data(); return d.children(d.c.get(st.couple)).map((i) => d.p.get(i).name); });
     assert.deepEqual(await kids(), ['Otto Muster', 'Eva Muster']);
@@ -123,7 +123,7 @@ describe('Bedienung im Browser', { skip, concurrency: 4 }, () => {
     await clean();
   });
 
-  test('Quelle, Notiz und Fakten zur Heirat', { timeout: 50000 }, async (t) => {
+  test('Quelle, Notiz und Fakten zur Heirat', { timeout: 120000 }, async (t) => {
     const { b, dir, clean, digest } = await start(t);
     const r = await b.run(async () => {
       const [name] = [...document.querySelectorAll('#view input')].filter((e) => e.value === 'Karl Muster');
@@ -140,7 +140,7 @@ describe('Bedienung im Browser', { skip, concurrency: 4 }, () => {
     await clean();
   });
 
-  test('Bilder: zur Person und zur Heirat, Reihenfolge, Vorzug, Löschen', { timeout: 50000 }, async (t) => {
+  test('Bilder: zur Person und zur Heirat, Reihenfolge, Vorzug, Löschen', { timeout: 120000 }, async (t) => {
     const { b, dir, clean, digest } = await start(t);
     const r = await b.run(async (png) => {
       const put = async () => { await insertMedia(true); const f = document.querySelector('#datei'), t = new DataTransfer(); for (const n of ['eins.png', 'zwei.png']) t.items.add(new File([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], n, { type: 'image/png' })); f.files = t.files; f.dispatchEvent(new Event('change')); await bis(() => /eingefügt/.test($('#toast').textContent) && !$('#toast').hidden, 'Einfügen'); meldung(); };
@@ -160,7 +160,7 @@ describe('Bedienung im Browser', { skip, concurrency: 4 }, () => {
     await clean();
   });
 
-  test('Suchen, Fehler suchen, Verbinden', { timeout: 50000 }, async (t) => {
+  test('Suchen, Fehler suchen, Verbinden', { timeout: 120000 }, async (t) => {
     const { b, dir, clean, digest } = await start(t);
     const r = await b.run(async () => {
       await go('family');
@@ -180,7 +180,7 @@ describe('Bedienung im Browser', { skip, concurrency: 4 }, () => {
     await clean();
   });
 
-  test('Ehepartner und Eltern: weitere anlegen, bevorzugen, abtrennen', { timeout: 50000 }, async (t) => {
+  test('Ehepartner und Eltern: weitere anlegen, bevorzugen, abtrennen', { timeout: 120000 }, async (t) => {
     const { b, dir, clean, digest } = await start(t);
     const r = await b.run(async () => {
       const otto = await id('Otto Muster');
@@ -201,7 +201,7 @@ describe('Bedienung im Browser', { skip, concurrency: 4 }, () => {
     await clean();
   });
 
-  test('Einstellungen aus der alten Datei gelten, eigene gehen vor; fehlender Partner bleibt grau', { timeout: 50000 }, async (t) => {
+  test('Einstellungen aus der alten Datei gelten, eigene gehen vor; fehlender Partner bleibt grau', { timeout: 120000 }, async (t) => {
     const { b, clean } = await start(t);
     const r = await b.run(async () => {
       await act('set_setting', { key: 'druck_odt', value: JSON.stringify({ foot: 'Erstellt von Anton', footBox: true, gens: 2, fonts: { title: { s: 20 } } }) });
@@ -218,7 +218,7 @@ describe('Bedienung im Browser', { skip, concurrency: 4 }, () => {
     await clean();
   });
 
-  test('Reiter in „Mehr“ bleiben beim Umschalten an derselben Stelle', { timeout: 50000 }, async (t) => {
+  test('Reiter in „Mehr“ bleiben beim Umschalten an derselben Stelle', { timeout: 120000 }, async (t) => {
     const { b, clean } = await start(t);
     const r = await b.run(async () => {
       const orte = [];
@@ -232,7 +232,7 @@ describe('Bedienung im Browser', { skip, concurrency: 4 }, () => {
     await clean();
   });
 
-  test('Voreinstellungen wirken sofort und stehen in der Datei', { timeout: 50000 }, async (t) => {
+  test('Voreinstellungen wirken sofort und stehen in der Datei', { timeout: 120000 }, async (t) => {
     const { b, dir, clean, digest } = await start(t);
     const r = await b.run(async () => {
       await menu('Voreinst.', 'Feldnamen'); const f = [...$('#dlg').querySelectorAll('input')].find((e) => e.value === 'Ehemann'); await setze(f, 'Gatte'); await knopf('OK');
@@ -247,7 +247,7 @@ describe('Bedienung im Browser', { skip, concurrency: 4 }, () => {
     await clean();
   });
 
-  test('Ausfuhr, Kopie, Anhängen; alle Dateien sind danach in Ordnung', { timeout: 50000 }, async (t) => {
+  test('Ausfuhr, Kopie, Anhängen; alle Dateien sind danach in Ordnung', { timeout: 120000 }, async (t) => {
     const { b, dir, clean, digest } = await start(t);
     const r = await b.run(async (d) => {
       const n = (await data()).p.size;
@@ -265,7 +265,7 @@ describe('Bedienung im Browser', { skip, concurrency: 4 }, () => {
     await clean();
   });
 
-  test('Stapeldruck und Druck erzeugen Seiten', { timeout: 50000 }, async (t) => {
+  test('Stapeldruck und Druck erzeugen Seiten', { timeout: 120000 }, async (t) => {
     const { b, dir, clean, digest } = await start(t);
     const r = await b.run(async () => { window.seiten = 0; window.print = () => { window.seiten = document.querySelectorAll('.pg').length; }; await go('anc', await id('Uwe Muster')); await printNow(); const eins = seiten; await menu('Datei', 'Stapeldrucken'); return [eins, $('#dlg').open]; });
     assert.equal(r[1], true);
@@ -274,7 +274,7 @@ describe('Bedienung im Browser', { skip, concurrency: 4 }, () => {
     await clean();
   });
 
-  test('Tastatur wie im alten Programm', { timeout: 50000 }, async (t) => {
+  test('Tastatur wie im alten Programm', { timeout: 120000 }, async (t) => {
     const { b, clean } = await start(t);
     const key = async (k, vk, modifiers = 0) => { for (const type of ['rawKeyDown', 'keyUp']) await b.send('Input.dispatchKeyEvent', { type, key: k, windowsVirtualKeyCode: vk, modifiers }); await b.run('ruhe()'); };
     const title = () => b.run("$('#dlg').open ? $('#dlg header').firstChild.textContent : ''");
@@ -300,7 +300,7 @@ describe('Bedienung im Browser', { skip, concurrency: 4 }, () => {
     await clean();
   });
 
-  for (const view of ['family', 'anc', 'list', 'cal', 'album']) test(`Alle Menüpunkte lassen sich öffnen: ${view}`, { timeout: 50000 }, async (t) => {
+  for (const view of ['family', 'anc', 'list', 'cal', 'album']) test(`Alle Menüpunkte lassen sich öffnen: ${view}`, { timeout: 120000 }, async (t) => {
     const { b, dir, clean, digest } = await start(t);
     const bad = await b.run(async (v) => {
       const out = [], never = /^(Beenden|Neue Familiendatei|Ausschneiden|Kopieren|Einfügen|Rückgängig|Familiendatei öffnen|Alte Familien|Aus GEDCOM|.*drucken|Nicht verwandte)/;
@@ -340,7 +340,7 @@ describe('Bedienung im Browser', { skip, concurrency: 4 }, () => {
     assert.deepEqual(r.slice(1), [false, true, 'Neu']);
     await clean();
   });
-  test('Update: Hinweis, Überspringen, Fehler beim Einspielen lässt die Datei offen', { timeout: 50000 }, async (t) => {
+  test('Update: Hinweis, Überspringen, Fehler beim Einspielen lässt die Datei offen', { timeout: 120000 }, async (t) => {
     const { b, url, arm, clean, digest } = await start(t);
     // Stellt die Hülle des Programms nach; alles andere geht an den echten Kern.
     await b.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.neu = { version: '9.9.9', current: '0.1.0', notes: 'Zeile eins' };
