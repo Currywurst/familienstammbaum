@@ -151,10 +151,11 @@ pub fn restore(store: &mut Store, file: &str) -> Result<Backup> {
     if !list(&dir)?.iter().any(|b| b.file == file) {
         return Err(Error::user("Diese Sicherung gibt es nicht."));
     }
-    let mut src = read_only(&dir.join(file))?;
     // Sicherungen aus der Zeit vor einer Umstellung werden in einer Zwischendatei umgestellt.
     let part = dir.join(format!("{}.teil", stamp()));
+    // Steht vor `src`, damit die Datei beim Löschen schon geschlossen ist; Windows verlangt das.
     let _cleanup = TempFile(part.clone());
+    let mut src = read_only(&dir.join(file))?;
     if version(&src)? < schema::VERSION {
         drop(src);
         crate::migrate::convert(&dir.join(file), &part)?;

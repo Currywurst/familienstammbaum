@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")"
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo test --workspace --no-fail-fast
 for f in ui/*.js; do node --check "$f"; done
 node --test tests-ui/*.test.js
 if command -v cargo-audit >/dev/null; then cargo audit; else echo "Hinweis: cargo-audit fehlt, Abhängigkeiten nicht auf Lücken geprüft."; fi
