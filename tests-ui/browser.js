@@ -27,6 +27,8 @@ async function open(url, { width = 1440, height = 900 } = {}) {
   });
   const send = (method, params = {}) => new Promise((ok, no) => { n += 1; open_.set(n, [ok, no]); s.send(JSON.stringify({ id: n, method, params })); });
   await send('Runtime.enable'); await send('Page.enable');
+  // Ohne Fenster gilt die Seite sonst als inaktiv, Felder melden dann keinen Fokus.
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   const go = async (to) => { const done = new Promise((r) => load.push(r)); await send('Page.navigate', { url: to }); await done; };
   await go(url);

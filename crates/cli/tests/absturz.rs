@@ -41,7 +41,8 @@ fn rounds(lane: u16) {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("probe.stammbaum");
     std::fs::copy("../core/tests/data/fassung2.stammbaum", &file).unwrap();
-    let port = 41000 + (std::process::id() % 5000) as u16 * 4 + lane;
+    // Unterhalb des Bereichs, aus dem das System selbst Ports vergibt.
+    let port = 12000 + (std::process::id() % 5000) as u16 * 4 + lane;
     let mut known: BTreeSet<String> = BTreeSet::new();
     let picture = "iVBORw0KGgo".to_string() + &"A".repeat(200_001);
     for round in 0..12u32 {
@@ -76,6 +77,12 @@ fn rounds(lane: u16) {
                 }
             }
         });
+        // Jede zweite Runde schreibt erst einiges, sonst käme ein langsamer Rechner nie über den Anfang hinaus.
+        if round % 2 == 1 {
+            for _ in 0..3 {
+                known.insert(rx.recv_timeout(Duration::from_secs(60)).expect("schreibt nicht"));
+            }
+        }
         // Immer anderer Zeitpunkt: vom ersten Schreiben bis mitten in Sicherungen.
         std::thread::sleep(Duration::from_millis(u64::from((round * 37 + u32::from(lane) * 53) % 190 + 5)));
         server.kill().unwrap();

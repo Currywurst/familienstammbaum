@@ -18,7 +18,7 @@ const GED = ['0 HEAD', '1 CHAR UTF-8', '1 GEDC', '2 VERS 5.5',
 let next = 0;
 /** Jeder Fall bekommt eigenen Browser, eigenen Kern und eigene Datei; so laufen sie nebeneinander. */
 async function start(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stammbaum-bedienung-')), port = 20000 + (process.pid % 2000) * 20 + next++, url = `http://127.0.0.1:${port}/`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stammbaum-bedienung-')), port = 12000 + (process.pid % 1000) * 20 + next++, url = `http://127.0.0.1:${port}/`;
   fs.copyFileSync(path.join(root, 'crates/core/tests/data/fassung2.stammbaum'), path.join(dir, 'start.stammbaum'));
   fs.writeFileSync(path.join(dir, 'muster.ged'), GED);
   const server = spawn(bin, ['testserver', path.join(dir, 'start.stammbaum'), path.join(root, 'ui'), String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
