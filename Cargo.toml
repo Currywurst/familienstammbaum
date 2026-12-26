@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = ["crates/legacy", "crates/core", "crates/cli", "app"]
+default-members = ["crates/legacy", "crates/core", "crates/cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+# Plugin-Tests mit Endlosschleifen laufen sonst fast eine Minute.
+[profile.dev.package.wasmi]
+opt-level = 3
+[profile.dev.package.wasmi_core]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.release]
+strip = true

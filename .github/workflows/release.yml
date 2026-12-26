@@ -1,0 +1,70 @@
+name: Ausgabe
+# Marke v1.2.3 baut Mac und Windows und legt einen Entwurf unter „Releases“ an.
+# Von Hand gestartet entstehen nur Pakete zum Testen, keine Ausgabe.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pruefen:
+    uses: ./.github/workflows/pruefen.yml
+  bauen:
+    needs: pruefen
+    strategy:
+      matrix:
+        include:
+          - { os: macos-latest, name: mac, args: --target universal-apple-darwin --bundles app dmg, out: target/universal-apple-darwin/release/bundle }
+          - { os: windows-latest, name: windows, args: --bundles nsis, out: target/release/bundle }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - if: matrix.name == 'mac'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Marke und Version vergleichen
+        if: github.ref_type == 'tag'
+        env:
+          KEY: ${{ vars.UPDATE_PUBKEY }}
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "$GITHUB_REF_NAME" = "v$v" ] || { echo "Marke $GITHUB_REF_NAME passt nicht zu Version $v"; exit 1; }
+          [ -n "$KEY" ] || { echo "UPDATE_PUBKEY fehlt, Updates wären nicht möglich"; exit 1; }
+      - name: Bauen
+        env:
+          KEY: ${{ vars.UPDATE_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          node release/konfig.js "$GITHUB_REPOSITORY" "$KEY" > app/ausgabe.json
+          cd app && npx --yes @tauri-apps/cli@2.13.1 build --config ausgabe.json ${{ matrix.args }}
+      - run: |
+          mkdir -p paket
+          find ${{ matrix.out }} -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.app.tar.gz*' -o -name '*-setup.exe*' \) -exec cp {} paket/ \;
+          ls -l paket
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: paket/
+          if-no-files-found: error
+  ausgabe:
+    if: github.ref_type == 'tag'
+    needs: bauen
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: paket
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node release/latest.js paket "$GITHUB_REPOSITORY" "${GITHUB_REF_NAME#v}" release/notizen.md
+          gh release create "$GITHUB_REF_NAME" paket/* --draft --title "Familienstammbaum ${GITHUB_REF_NAME#v}" --notes-file release/notizen.md

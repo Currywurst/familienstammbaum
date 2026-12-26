@@ -1,0 +1,11 @@
+target/
+app/gen/
+# Familiendaten gehören nie ins Repository
+*.stammbaum
+*.FTW
+*.FBK
+*.FBC
+sicherungen/
+/dist
+!crates/core/tests/data/*.stammbaum
+app/ausgabe.json
