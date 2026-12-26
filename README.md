@@ -1,95 +1,78 @@
 # Familienstammbaum
 
-Stammbaumprogramm für Mac und Windows, bedienbar wie die Programme der neunziger Jahre. Es übernimmt alte Familiendateien (`.FTW`) und GEDCOM, druckt Ahnen- und Nachkommentafeln, Listen, Etiketten und Kalender, führt einen vollständigen Verlauf und legt geprüfte Sicherungen an. Alle Daten bleiben auf dem eigenen Rechner.
+**Der Klassiker von Brøderbund, neu gebaut für heutige Macs und Windows-Rechner.**
+
+[![Neueste Ausgabe](https://img.shields.io/github/v/release/Currywurst/familienstammbaum?label=Ausgabe)](https://github.com/Currywurst/familienstammbaum/releases/latest)
+[![Tests](https://github.com/Currywurst/familienstammbaum/actions/workflows/pruefen.yml/badge.svg)](https://github.com/Currywurst/familienstammbaum/actions/workflows/pruefen.yml)
+
+![Familienseite mit Eltern, Heirat und Kindern, rechts die Reiter zu den Nachbarfamilien](docs/bilder/familie.png)
+
+1996 brachte Brøderbund den amerikanischen *Family Tree Maker* als „Familienstammbaum“ auf Deutsch heraus. Es ist ein 16-Bit-Programm aus der Zeit von Windows 3.1 und startet auf einem heutigen 64-Bit-Windows nicht mehr. Wer seine Familie damals darin erfasst hat, kommt an die Daten kaum noch heran.
+
+Dieses Projekt baut es nach: dieselbe Familienseite mit den Reitern am Rand, dieselbe Symbolleiste, dieselben Tafeln. Deine alte `.FTW`-Datei liest es direkt ein.
 
 ## Herunterladen
 
-[Neueste Ausgabe](https://github.com/Currywurst/familienstammbaum/releases/latest)
+**[Neueste Ausgabe für Mac und Windows](https://github.com/Currywurst/familienstammbaum/releases/latest)**
 
-- **Windows 10 und 11:** Datei mit der Endung `-setup.exe` laden und öffnen. Meldet sich „Der Computer wurde durch Windows geschützt“, auf „Weitere Informationen“ und „Trotzdem ausführen“ klicken.
-- **Mac ab macOS 11, Apple und Intel:** Datei mit der Endung `.dmg` laden, öffnen und das Programm in den Ordner „Programme“ ziehen. Beim ersten Start blockiert macOS das Programm. Danach unter Systemeinstellungen, „Datenschutz & Sicherheit“ auf „Dennoch öffnen“ klicken.
+| System | Datei | Erster Start |
+|---|---|---|
+| Windows 10 und 11 | `…_x64-setup.exe` | Bei „Der Computer wurde durch Windows geschützt“ auf „Weitere Informationen“, dann „Trotzdem ausführen“ |
+| Mac ab macOS 11, Apple und Intel | `…_universal.dmg` | Programm in den Ordner „Programme“ ziehen und öffnen. Danach unter Systemeinstellungen, „Datenschutz & Sicherheit“ auf „Dennoch öffnen“ |
 
-Die Warnungen erscheinen, weil das Programm nicht mit einem gekauften Zertifikat signiert ist. Neue Ausgaben meldet das Programm beim Start selbst.
+Die Warnungen erscheinen, weil das Programm kein gekauftes Zertifikat hat. Neue Ausgaben meldet es beim Start selbst und installiert sie auf Wunsch.
 
-Kein Produkt der Hersteller früherer Stammbaumprogramme und nicht mit ihnen verbunden.
+## Alte Daten übernehmen
 
-## Aufbau
+1. Programm starten und „Alte Familiendatei übernehmen...“ wählen.
+2. Die alte Datei (`.FTW`) oder ihre Sicherung (`.FBK`) auswählen.
+3. Speicherort für die neue Familiendatei festlegen.
 
-| Teil | Aufgabe |
-|---|---|
-| `crates/legacy` | liest die alte Datei, schreibt nie |
-| `crates/core` | Familiendatei (SQLite), Historie, Sicherung, Übernahme, Erweiterungen |
-| `crates/cli` | Werkzeug `stammbaum`: `uebernehmen`, `pruefen`, `sichern`, `testserver` |
-| `app` | Desktop-Programm (Tauri) |
-| `ui` | Oberfläche, ohne Fremdbibliotheken |
+Die alte Datei wird nur gelesen und nie verändert. Nach der Übernahme zeigt das Programm Stellen, die du dir ansehen solltest. Geprüft ist das bisher mit einer großen Familiendatei der deutschen Version 1.0 von 1996. Aus anderen Stammbaumprogrammen kommen die Daten als GEDCOM.
 
-```bash
-cargo run -p stammbaum-app
-```
+## Was es kann
 
-```bash
-./pruefen.sh
-```
+### Tafeln, Listen und Kalender
 
-Mac-Programm bauen (Ergebnis in `dist/`):
+Ahnen- und Nachkommentafeln, Verwandtschaft, Familienblätter, Listen, Etiketten, Kalender und Sammelalbum.
 
-```bash
-./mac-paket.sh
-```
+![Nachkommentafel über fünf Generationen](docs/bilder/nachkommen.png)
 
-Dateien der Oberfläche, klassische Skripte in einem gemeinsamen Namensraum:
+### Drucken wie früher
 
-| Datei | Aufgabe |
-|---|---|
-| `daten.js` | Bestand im Speicher: Verwandtschaft, Namen, Daten, Fehlersuche, Dubletten |
-| `druck.js`, `berichte.js` | Tafeln, Listen, Etiketten, Kalender, Album: Berechnung der Seiten, ohne Bildschirm |
-| `app.js` | Familienseite, Dialoge, Menü, Verlauf, Sicherung |
-| `dokumente.js` | Ansichten der Dokumente, Druckvorschau, Inhalt und Format, Stapeldruck |
-| `dialoge.js` | Suchen, Fehler, Verbinden, Kopieren, Album, Quellen, Voreinstellungen |
+In der Vorschau stellst du Inhalt, Aufbau, Rahmen und Größe ein und siehst sofort, wie sich die Tafel auf die Seiten verteilt.
 
-Tests: `crates/*/tests` (Kern), `crates/cli/tests/absturz.rs` (Abschuss mitten im Schreiben), `crates/core/tests/haerte.rs` (zufällige Bedienfolgen, zerstörte Dateien), `tests-ui/` (Berechnung und Bedienung). `bedienung.test.js` steuert einen vorhandenen Chrome ohne Fenster (`CHROME=/pfad`, sonst wird gesucht) und wird ohne Chrome übersprungen. `mac-druck.test.js` druckt jedes Dokument mit der Webansicht des Mac in eine PDF-Datei und prüft Seitenzahl und Inhalt; Chrome druckt anders und hätte leere Blätter nicht bemerkt.
+![Druckvorschau einer Ahnentafel mit den Einstellungen links](docs/bilder/vorschau.png)
 
-Druckoptionen gelten je Rechner, Feldnamen, Datumsformat, Maße und Titel stehen in der Familiendatei. Der Mac druckt 0,8 statt 0,75 Punkt je Pixel; `--k` in der Vorschau gleicht das aus.
+<details>
+<summary>Kalender mit Geburts- und Hochzeitstagen ansehen</summary>
 
-Die Bilder in `ui/bild/` sind eigene Entwürfe und entstehen mit `python3 werkzeuge/symbole.py` (braucht Pillow).
+![Kalenderblatt mit Geburts- und Hochzeitstagen](docs/bilder/kalender.png)
 
-## Ausgaben und Updates
+</details>
 
-1. Version in `Cargo.toml` erhöhen, `release/notizen.md` schreiben (dieser Text erscheint beim Anwender).
-2. Marke `v<Version>` setzen und hochladen. `release.yml` prüft auf allen Systemen, baut Mac (Apple und Intel) und Windows und legt einen Entwurf unter „Releases“ an.
-3. Entwurf testen und veröffentlichen. Erst dann sehen ihn die Programme.
+### Neu: Verlauf und geprüfte Sicherungen
 
-`release.yml` von Hand gestartet liefert nur Testpakete. Nötig im Projekt: Variable `UPDATE_PUBKEY`, Geheimnisse `TAURI_SIGNING_PRIVATE_KEY` und `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Geht der private Schlüssel verloren, nehmen vorhandene Installationen keine Updates mehr an. Updates brauchen öffentlich abrufbare Releases.
+Das Programm hält fest, wer wann was geändert hat, und Änderungen lassen sich einzeln zurücksetzen. Sicherungen entstehen von selbst. Jede wird nach dem Schreiben geöffnet und mit der Familiendatei verglichen.
 
-Das Programm fragt beim Start `latest.json` ab (abschaltbar unter Voreinst., Start), prüft die Signatur, sichert die Familiendatei und tauscht erst dann das Programm. Ohne eingetragene Adresse, etwa bei `mac-paket.sh`, ist die Suche aus.
+![Verlauf einer Person mit altem und neuem Wert](docs/bilder/verlauf.png)
 
-## Regeln
+### Deine Daten bleiben bei dir
 
-- Jede Änderung läuft über `Store::edit`. Datenbank-Trigger tragen sie in die Historie ein und lehnen Schreibzugriffe daran vorbei ab.
-- Historie, übernommenes Original und Bilddaten sind in der Datei unveränderlich. „Zurücksetzen“ ist ein neuer Eintrag.
-- Eine Sicherung zählt erst, wenn sie geöffnet, geprüft und mit der Familiendatei verglichen wurde. Sicherungen liegen neben der Familiendatei im Ordner `Sicherungen`. Für Schutz gegen Plattenausfall muss dieser Ordner zusätzlich auf ein anderes Gerät.
-- Die Trigger schützen vor Programmfehlern, nicht vor jemandem, der die Datei absichtlich mit fremden Werkzeugen umbaut. Der Name im Verlauf ist eine Angabe, keine Anmeldung.
-- Familiendateien gehören nicht in die Versionsverwaltung (`.gitignore`).
+Kein Konto, keine Cloud. Die Familiendatei liegt auf deinem Rechner. Ins Internet geht das Programm nur für die Suche nach neuen Ausgaben, und die lässt sich abschalten.
 
-- Rückgängig nimmt jeden eigenen Vorgang zurück, außer der Übernahme, die eine neue Datei füllt.
-- Nicht erkannt wird ein gekipptes Bit im Text eines Feldes, solange der Aufbau der Datei stimmt. Bilder und das Original haben Prüfsummen, Sicherungen werden beim Schreiben verglichen.
+*Alle Personen auf den Bildern sind erfunden.*
 
-## Bewusst nicht enthalten
+## Was fehlt
 
-World Family Tree, FamilyFinder, Family Archive, Foto-CD und Internetseiten des Herstellers: Die Dienste gibt es nicht mehr. OLE-Objekte lassen sich aufbewahren, aber nicht in ihrem alten Programm öffnen.
+World Family Tree, FamilyFinder, Family Archive und die Internetseiten des Herstellers. Diese Dienste gibt es nicht mehr.
 
-## Erweiterungen
+## Das Original
 
-Ordner je Erweiterung mit `plugin.json` und `plugin.wasm`, abgelegt im Datenordner des Programms unter `Erweiterungen/`.
+*Family Tree Maker* erschien 1989 für DOS, entwickelt von Kenneth Hess und seiner Firma Banner Blue Software. 1995 kaufte Brøderbund das Unternehmen ([Wikipedia](https://en.wikipedia.org/wiki/Family_Tree_Maker)). Die deutsche Fassung „Familienstammbaum“, Version 1.0, trägt im Programm das Datum 27. Juni 1996.
 
-```json
-{ "name": "Beispiel", "version": "1.0", "description": "Was sie tut", "permissions": ["names", "dates", "relations", "propose"] }
-```
+Dieses Projekt ist neu geschrieben, in Rust und JavaScript. Es enthält keinen Programmcode und keine Bilder des Originals. Es ist kein Produkt von Brøderbund oder den heutigen Inhabern von Family Tree Maker und nicht mit ihnen verbunden. Die Namen gehören ihren jeweiligen Inhabern.
 
-Das Modul darf nichts importieren und exportiert `memory`, `alloc(len: i32) -> i32` und `run(ptr: i32, len: i32) -> i64` (Zeiger in den oberen, Länge in den unteren 32 Bit). Eingabe ist JSON mit den freigegebenen Feldern, Ausgabe:
+## Mitentwickeln
 
-```json
-{ "text": "Bericht", "proposals": [{ "person": 1, "field": "birth_place", "old": "Ulm", "new": "Ulm, Donau" }] }
-```
-
-Vorschläge werden erst nach Bestätigung gespeichert und erscheinen im Verlauf unter dem Namen der Erweiterung.
+Aufbau, Tests, Ausgaben und Erweiterungen stehen in [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md). Fehler und Wünsche gern unter [Issues](https://github.com/Currywurst/familienstammbaum/issues).
