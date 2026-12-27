@@ -35,7 +35,7 @@ function h(tag, props = {}, ...kids) {
 /** Bild aus dem alten Programm. */
 const pict = (n, w, ht) => h('img', { src: `bild/${n}.png`, alt: '', width: w, height: ht, className: 'px' });
 
-let toastTimer;
+let toastTimer, verdraengt = null;
 function toast(msg, good) {
   const t = $('#toast');
   t.textContent = String(msg);
@@ -48,9 +48,12 @@ function toast(msg, good) {
 }
 const guard = (f) => async (...a) => { try { return await f(...a); } catch (e) { toast(e?.message || e); return undefined; } };
 
-/** Zeigt einen Dialog. Ein schon offener wird ersetzt, ohne dass sein `onclose` läuft. */
+/** Zeigt einen Dialog. Ein schon offener wird ersetzt, ohne dass sein `onclose` läuft.
+ *  Eine Frage gilt dann als abgebrochen (`verdraengt`): Bliebe sie offen, wartete `pending` für immer und nichts ginge mehr. */
 function dialog(title, body, buttons = [], onclose) {
-  const d = $('#dlg');
+  const d = $('#dlg'), weg = verdraengt;
+  verdraengt = null;
+  weg?.();
   document.body.append($('#toast'));
   d.replaceChildren(
     h('header', {}, title, h('button', { type: 'button', onclick: () => d.close(), 'aria-label': 'Schließen' }, '✕')),
@@ -59,6 +62,7 @@ function dialog(title, body, buttons = [], onclose) {
   d.close = () => {
     if (!d.open) return;
     HTMLDialogElement.prototype.close.call(d);
+    verdraengt = null;
     document.body.append($('#toast'));
     const f = onclose;
     onclose = null;
@@ -74,10 +78,12 @@ const btn = (t, f, main) => h('button', { type: 'button', className: main ? 'mai
 function ask(title, label, value = '', extra) {
   return new Promise((done) => {
     const i = h('input', { id: 'ask', value });
-    const ok = () => { const v = i.value.trim(); if (v) { result = v; $('#dlg').close(); } };
+    const ok = () => { const v = i.value.trim(); if (v) { result = v; $('#dlg').close(); } else { toast('Bitte zuerst etwas eintragen.'); i.focus(); } };
     let result = null;
-    i.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); });
+    // Ohne `preventDefault` drückt dieselbe Taste noch den ersten Knopf des Dialogs, der danach erscheint.
+    i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ok(); } });
     dialog(title, [h('label', { htmlFor: 'ask' }, label), i, extra], [btn('OK', ok, true), btn('Abbrechen', () => $('#dlg').close())], () => done(result));
+    verdraengt = () => done(null);
     i.focus();
     i.select();
   });
@@ -86,14 +92,16 @@ function confirmBox(title, text, yes) {
   return new Promise((done) => {
     let r = false;
     dialog(title, h('p', {}, text), [btn(yes, () => { r = true; $('#dlg').close(); }, true), btn('Abbrechen', () => $('#dlg').close())], () => done(r));
+    verdraengt = () => done(false);
   });
 }
 async function needUser() {
   if (user()) return true;
   // Die Frage kommt oft mitten aus einem offenen Dialog. Der steht danach unverändert wieder da.
   const d = $('#dlg'), before = d.open && { body: [...d.childNodes], close: d.close, cancel: d.oncancel };
-  const n = await ask('Wer arbeitet gerade?', 'Dein Name erscheint im Verlauf bei jeder Änderung:');
-  if (before) { d.replaceChildren(...before.body); d.close = before.close; d.oncancel = before.cancel; d.showModal(); }
+  const n = await ask('Wer arbeitet gerade?', 'Zum Speichern fehlt noch dein Name. Er steht im Verlauf bei jeder Änderung:');
+  // Ein anderer Dialog hat die Frage verdrängt: Der bleibt stehen.
+  if (before && !d.open) { d.replaceChildren(...before.body); d.close = before.close; d.oncancel = before.cancel; d.showModal(); }
   if (n) store.set('user', n);
   await refreshStatus();
   return !!n;
@@ -107,14 +115,16 @@ function field(o) {
     : h(o.area ? 'textarea' : 'input', { 'aria-label': o.label, id: o.id, value: shown, placeholder: o.placeholder || '', spellcheck: false });
   if (o.quick) quick(el, o.quick);
   if (o.src) { el.addEventListener('focus', () => { st.src = o.src; }); if (o.marked) { el.classList.add('quelle'); el.title = 'Zu dieser Angabe ist eine Quelle eingetragen (Strg+Q)'; } }
-  let last = o.options ? o.value ?? '' : shown;
+  // `offen`: Eingabe steht da, wurde aber ohne Namen nicht gespeichert.
+  let last = o.options ? o.value ?? '' : shown, offen = false;
   // `saved` meldet, dass gespeichert ist. Das Neuzeichnen danach darf selbst auf `pending` warten.
   const commit = guard(async (saved) => {
     if (el.value === last) return;
     const want = el.value;
     let after;
     try {
-      if (!(await needUser())) { el.value = last; return; }
+      if (!(await needUser())) { offen = true; el.classList.add('bad'); toast('Nicht gespeichert, weil der Name fehlt. Deine Eingabe steht noch im Feld.'); return; }
+      offen = false;
       el.classList.remove('bad');
       last = want;
       await o.save(o.value ?? '', want);
@@ -128,9 +138,12 @@ function field(o) {
     } finally { saved(); }
     await after;
   });
-  el.addEventListener('change', () => { pending = new Promise((saved) => { commit(saved).finally(saved); }); });
+  const speichern = () => { pending = new Promise((saved) => { commit(saved).finally(saved); }); };
+  el.addEventListener('change', speichern);
+  // Ist der Name inzwischen da, holt das Verlassen des Feldes das Speichern nach.
+  el.addEventListener('blur', () => { if (offen && user()) { offen = false; speichern(); } });
   el.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && el.value !== last) { e.preventDefault(); e.stopPropagation(); el.value = last; el.classList.remove('bad'); }
+    if (e.key === 'Escape' && el.value !== last) { e.preventDefault(); e.stopPropagation(); el.value = last; offen = false; el.classList.remove('bad'); }
     if (e.key === 'Enter' && !o.area) { e.preventDefault(); el.blur(); }
   });
   return el;
@@ -218,7 +231,7 @@ const views = {
     const NAMES = { name: 'Name', alias: 'Spitzname', title: 'Titel', sex: 'Geschlecht', birth_date: 'Geburtsdatum', birth_place: 'Geburtsort', death_date: 'Sterbedatum', death_place: 'Sterbeort', occupation: 'Beruf', reference_no: 'Referenznummer', cause_of_death: 'Todesursache', medical: 'Medizinisches', height_cm: 'Größe', weight_g: 'Gewicht', street1: 'Straße', street2: 'Adresszusatz', city: 'Ort', region: 'Bundesland', postcode: 'Postleitzahl', country: 'Land', phone: 'Telefon', partner1: 'Ehemann', partner2: 'Ehefrau', start_date: 'Heiratsdatum', start_place: 'Heiratsort', start_status: 'Anfangsstatus', end_date: 'Ende', end_place: 'Ort des Endes', end_status: 'Endstatus', other_date: 'Weiteres Datum', other_place: 'Weiterer Ort', father_relation: 'Beziehung zum Vater', mother_relation: 'Beziehung zur Mutter', date: 'Datum', text: 'Text', person_id: 'Person', position: 'Reihenfolge', preferred: 'Bevorzugte Eltern', label: 'Bezeichnung', no_calendar: 'Nicht in Kalendern', preferred_couple: 'Bevorzugter Ehepartner', hide_father: 'Beziehung zum Vater nicht angeben', hide_mother: 'Beziehung zur Mutter nicht angeben', couple_id: 'Ehe', field: 'Feld', value: 'Einstellung', key: 'Einstellung', category: 'Kategorie', kind: 'Typ', description: 'Beschreibung', in_print: 'Im Ausdruck', in_show: 'Beim Abspielen', for_tree1: 'Bevorzugt 1 für Tafeln', for_tree2: 'Bevorzugt 2 für Tafeln', for_tree3: 'Bevorzugt 3 für Tafeln', for_label: 'Bevorzugt für Etiketten', for_sheet: 'Bevorzugt für Familienblätter', slot: 'Zeile', code: 'Hinweis' };
     const TAB = { person: 'Person', couple: 'Ehe', child: 'Kind', event: 'Ereignis', note: 'Notiz', media: 'Bild', event_label: 'Feldname', source: 'Quelle', ignored: 'Ignorierter Fehler', setting: 'Einstellung' };
     const db = await data(), who = (i) => (db.p.has(Number(i)) ? db.name(db.p.get(Number(i))) : `gelöschte Person ${i}`);
-    const val = (r, v) => { if (v === null || v === '') return 'leer'; if (/^partner[12]$/.test(r.field) || r.field === 'person_id') return who(v); if (r.op === 'U') return r.field.endsWith('date') ? germanDate(v) : /^(no_|hide_|in_|for_)/.test(r.field) || r.field === 'preferred' ? (v === '1' ? 'ja' : 'nein') : v; const o = JSON.parse(v); return o.name || o.text || o.title || (o.date && germanDate(o.date)) || o.label || o.code || o.key || (o.person_id && who(o.person_id)) || (r.table === 'couple' && [o.partner1, o.partner2].filter(Boolean).map(who).join(' und ')) || TAB[r.table]; };
+    const val = (r, v) => { if (v === null || v === '') return 'leer'; if (/^partner[12]$/.test(r.field) || r.field === 'person_id') return who(v); if (r.op === 'U' && /^(height_cm|weight_g)$/.test(r.field)) return st.db?.measure(r.field, v) ?? v; if (r.op === 'U') return r.field.endsWith('date') ? germanDate(v) : /^(no_|hide_|in_|for_)/.test(r.field) || r.field === 'preferred' ? (v === '1' ? 'ja' : 'nein') : v; const o = JSON.parse(v); return o.name || o.text || o.title || (o.date && germanDate(o.date)) || o.label || o.code || o.key || (o.person_id && who(o.person_id)) || (r.table === 'couple' && [o.partner1, o.partner2].filter(Boolean).map(who).join(' und ')) || TAB[r.table]; };
     const reset = (r) => async () => {
       const n = rows.filter((x) => x.set_id === r.set_id).length;
       if (!(await needUser()) || !(await confirmBox('Zurücksetzen', `Den Vorgang „${r.action}“ vom ${when(r.at)} (${n} ${n === 1 ? 'Eintrag' : 'Einträge'}) zurücksetzen? Der Verlauf bleibt vollständig erhalten.`, 'Zurücksetzen'))) return;
@@ -367,6 +380,10 @@ async function more(id, tab = 'Fakten') {
   const again = () => more(id, tab);
   st.reopen = again;
   const f = (name, label, extra) => { const el = rowField('person', p, name, label, { id: `m_${name}`, after: again, ...extra }); return [h('label', { htmlFor: el.id }, `${label}:`), el]; };
+  const mass = (name, label) => {
+    const m = maß(name, p[name]), shown = m ? dezimal(name === 'height_cm' ? m.n : m.n / 1000) : p[name];
+    return [f(name, label, { shown, save: (old, neu) => act('set_field', { table: 'person', id, field: name, old, new: maßLesen(name, neu) }) }), m?.alt && [h('span'), h('span', { className: 'hinweis' }, `Im alten Programm stand hier „${m.alt}“, vermutlich im falschen Feld eingetragen.`)]];
+  };
   const tabs = {
     Fakten: () => [h('div', { className: 'ev' }, h('span'), h('span', {}, 'Datum (freiwillig)'), h('span', {}, 'Bemerkung/Ort'), st.status.labels.map((l, i) => {
       const e = p.events.find((x) => x.slot === i + 1) || {};
@@ -374,7 +391,7 @@ async function more(id, tab = 'Fakten') {
       return [field({ label: `Bezeichnung Zeile ${i + 1}`, value: l, save: (old, neu) => act('set_field', { table: 'event_label', id: i + 1, field: 'label', old, new: neu }), after: async () => { await refreshStatus(); await again(); } }), one('date', 'Datum'), one('text', 'Bemerkung')];
     })), h('div', { className: 'form', style: 'margin-top:14px' }, f('occupation', 'Beruf'))],
     Adresse: () => h('div', { className: 'form' }, f('street1', '1. Straßenangabe'), f('street2', '2. Straßenangabe'), f('city', 'Ort'), f('region', 'BL/Kanton/Provinz'), f('postcode', 'Postleitzahl'), f('country', 'Land'), f('phone', 'Telefon')),
-    Medizinisch: () => h('div', { className: 'form' }, f('height_cm', 'Größe (cm)'), f('weight_g', 'Gewicht (g)'), f('cause_of_death', 'Todesursache'), f('medical', 'Medizinische Informationen', { area: true })),
+    Medizinisch: () => h('div', { className: 'form' }, mass('height_cm', 'Größe (cm)'), mass('weight_g', 'Gewicht (kg)'), f('cause_of_death', 'Todesursache'), f('medical', 'Medizinische Informationen', { area: true })),
     Abstammung: () => {
       const flag = (table, r, k, t) => check(t, !!r[k], async (on) => { if (await needUser()) await act('set_field', { table, id: r.id, field: k, old: String(r[k]), new: on ? '1' : '0' }); await again(); });
       const rel = (l, k, i) => { const el = rowField('child', l, `${k}_relation`, `Beziehung ${k} ${i}`, { id: `r_${k}${i}`, after: again, options: ['', ...st.status.relations] }); return [h('label', { htmlFor: el.id }, `Beziehung zu ${l[k] || (k === 'father' ? 'Vater' : 'Mutter')}:`), el, h('span'), flag('child', l, `hide_${k}`, 'Diese Beziehung nicht in Tafeln und Verwandtschaftsliste angeben')]; };

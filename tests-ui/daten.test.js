@@ -76,11 +76,19 @@ test('Fehlersuche meldet bei stimmigen und bei ungenauen Angaben nichts', () => 
   // Ignorierte Fehler verschwinden.
   const c = db([[1, 'Karl Muster', 'M', '1900', '1800']], [], { ignored: [{ person_id: 1, code: 'alone' }] });
   assert.deepEqual(c.errors().map((e) => e.code), ['death_before_birth']);
+  // Aus dem alten Programm übernommen: gilt je Person für die ganze Gruppe.
+  const old = (...codes) => db([[1, 'Ina / Ort', 'W', '1900', '1800']], [], { ignored: codes.map((code) => ({ person_id: 1, code })) });
+  assert.deepEqual(old().errors().map((e) => e.code).sort(), ['alone', 'chars', 'death_before_birth']);
+  assert.deepEqual(old('names').errors().map((e) => e.code).sort(), ['alone', 'death_before_birth']);
+  assert.deepEqual(old('dates').errors().map((e) => e.code), ['chars']);
+  assert.equal(old('names', 'dates').errors({ names: true, dates: true, all: true }).length, 3);
 });
 test('Doppelte Personen: gleich, zu prüfen, unmöglich', () => {
   const b = db([[1, 'Karl Muster', 'M', '1900-01-01'], [2, 'Karl Muster', 'M', '1900-01-01'], [3, 'Eva Probe', 'W', '1900'], [4, 'Eva Probe', 'W', '1900', '1950'], [5, 'Paul Lang', 'M', '1900'], [6, 'Paul Lang', 'M', '1900'], [7, 'Ina Weit', 'W', '1800'], [8, 'Ina Weit', 'W', '1900'], [9, 'Uwe Dran', 'M', '1900-01-01', '', { city: 'Ulm' }], [10, 'Uwe Dran', 'M', '1900-01-01', '', { city: 'Bonn' }]], [[1, 5, null, '', [6]]]);
   assert.deepEqual(Object.fromEntries(b.duplicates().map((x) => [`${x.a}-${x.b}`, x.group])), { '1-2': 'gleich', '3-4': 'prüfen', '5-6': 'unmöglich', '9-10': 'prüfen' });
   assert.deepEqual(b.duplicates(new Set([2, 3, 4])).map((x) => x.a), [1]);
+  const known = (...ids) => db([[1, 'Karl Muster', 'M', '1900-01-01'], [2, 'Karl Muster', 'M', '1900-01-01']], [], { ignored: ids.map((person_id) => ({ person_id, code: 'not_double' })) }).duplicates().length;
+  assert.deepEqual([known(), known(1), known(1, 2)], [1, 1, 0]);
 });
 test('Suche versteht die Angaben des alten Programms', () => {
   const b = db([[1, 'Karl Müller', 'M', '1988-10-02'], [2, 'Eva Muller', 'W', '<1988-10-02'], [3, 'Udo Strauß', 'M', '1990'], [4, 'Ina Lose', 'W', '~1988-10-02'], [5, 'Kai Ohne', ''], [6, 'Leo Frage', 'M', '?'], [7, 'Zoe Alt', 'W', '1900']]);
@@ -120,4 +128,15 @@ test('Namen, Anrede, Anschrift und Sortierung', () => {
   assert.equal(b.salutation(b.p.get(3)), '');
   assert.deepEqual([b.home(b.p.get(3)).lines, b.home(b.p.get(3)).from.id], [['89073 Ulm'], 1]);
   assert.deepEqual([b.sort([1, 2, 3], 'az'), b.sort([1, 2, 3], 'young'), b.sort([3, 1], 'keine')], [[3, 1, 2], [3, 1, 2], [3, 1]]);
+});
+test('Größe und Gewicht: falsches Feld des alten Programms, Anzeige, Eingabe', () => {
+  const b = db([[1, 'Karl Muster', 'M', '']]), m = (k, v) => b.measure(k, v);
+  assert.deepEqual(['17800', '162', '56', '178,5', '40', '99999', 'groß', ''].map((v) => m('height_cm', v)), ['178 cm', '162 cm', '56 cm', '178,5 cm', '40 cm', '99999 cm', 'groß', '']);
+  assert.deepEqual(['72000', '55000', '3425000', '3425', '80500'].map((v) => m('weight_g', v)), ['72 kg', '55 kg', '3,425 kg', '3,425 kg', '80,5 kg']);
+  assert.deepEqual([d.maß('height_cm', '17800'), d.maß('height_cm', '162')], [{ n: 178, alt: '178 m' }, { n: 162 }]);
+  assert.deepEqual(['178', '1,78', '178 cm', '56', ' '].map((v) => d.maßLesen('height_cm', v)), ['178', '178', '178', '56', '']);
+  assert.deepEqual(['72', '3,425', '80.5 kg'].map((v) => d.maßLesen('weight_g', v)), ['72000', '3425', '80500']);
+  for (const [k, v] of [['height_cm', '17800'], ['height_cm', 'groß'], ['weight_g', '72000'], ['weight_g', '-3']]) assert.throws(() => d.maßLesen(k, v));
+  b.settings.units = 'englisch';
+  assert.deepEqual([m('height_cm', '182.8'), m('weight_g', '72000')], ["6' 0\"", '158,7 lb']);
 });

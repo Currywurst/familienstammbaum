@@ -1,6 +1,5 @@
-Erste Ausgabe für Mac und Windows.
-
-- Übernimmt alte Familiendateien und GEDCOM, das Original bleibt unverändert
-- Familienseite, Tafeln, Listen, Etiketten, Kalender und Druckvorschau
-- Verlauf aller Änderungen, Rückgängig und geprüfte Sicherungen
-- Meldet neue Ausgaben und spielt sie auf Wunsch ein
+- Größe und Gewicht stehen jetzt in Zentimetern und Kilogramm. Angaben, die im alten Programm im falschen Feld standen (178 m statt 178 cm), werden richtig gezeigt
+- Notizen: Die Frage nach dem Namen kann das Programm nicht mehr anhalten, und eine getippte Notiz geht beim Abbrechen nicht mehr verloren
+- Eingabetaste im Namensdialog schließt nicht mehr das Fenster dahinter
+- Bei mehreren Ehen wird der im alten Programm bevorzugte Ehepartner mit übernommen und zuerst gezeigt
+- Aus der alten Datei kommen jetzt auch mit: „Nicht in Kalendern angeben“, „Beziehung nicht in Tafeln angeben“, Referenznummern, ignorierte Fehler und die Personenauswahl für Listen, Etiketten und Kalender. Dafür die alte Datei neu übernehmen

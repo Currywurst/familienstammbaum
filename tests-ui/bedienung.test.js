@@ -218,6 +218,74 @@ describe('Bedienung im Browser', { skip, concurrency: Math.max(1, Math.min(4, Ma
     await clean();
   });
 
+  test('Personenauswahl der alten Datei gilt, bis eine eigene getroffen ist', { timeout: 120000 }, async (t) => {
+    const { b, clean } = await start(t);
+    const r = await b.run(async () => {
+      const k = await id('Karl Muster'), leer = group().length;
+      await act('set_setting', { key: 'gruppe', value: JSON.stringify([k]) }); await go('odt');
+      const alt = group();
+      store.set(groupKey(), '[]'); const eigen = group().length;
+      store.set(groupKey(), 'kaputt'); await act('set_setting', { key: 'gruppe', value: '{' }); await go('odt');
+      return [leer, alt[0] === k && alt.length, eigen, group().length];
+    });
+    assert.deepEqual(r, [0, 1, 0, 0]);
+    await clean();
+  });
+
+  test('Medizinisch und Notizen, solange noch kein Name eingetragen ist', { timeout: 120000 }, async (t) => {
+    const { b, clean } = await start(t);
+    await b.run("localStorage.removeItem('user')");
+    await b.run(async () => { await more(await id('Karl Muster'), 'Notizen'); });
+    // Echte Tasten und Klicks: Nur sie lösen aus, was der Browser danach noch von selbst tut.
+    const klick = async (sel, text = '') => { const [x, y] = await b.run((s, w) => { const q = [...document.querySelectorAll(s)].find((e) => e.textContent.startsWith(w)).getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; }, sel, text); for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 }); await b.run('warte(400)'); };
+    const lage = () => b.run("[$('#dlg').open, $('#dlg header').firstChild.textContent, meldung()]");
+    await klick('#dlg textarea'); await b.type('Alte Notiz');
+    await klick('#dlg .f button', 'Schließen');
+    assert.deepEqual(await lage(), [true, 'Wer arbeitet gerade?', '']);
+    await klick('#dlg .f button', 'OK');
+    assert.deepEqual(await lage(), [true, 'Wer arbeitet gerade?', 'Bitte zuerst etwas eintragen.']);
+    await klick('#dlg .f button', 'Abbrechen');
+    const [offen, titel, text] = await lage();
+    assert.deepEqual([offen, titel, /Nicht gespeichert/.test(text), await b.run("feld('Neue Notiz').value")], [true, 'Mehr zu Karl Muster', true, 'Alte Notiz']);
+    await klick('#dlg textarea'); await b.type('!');
+    await klick('#dlg [role=tab]', 'Medizinisch');
+    await b.type('Eva'); await b.key('Enter'); await b.run('ruhe()');
+    assert.deepEqual(await lage(), [true, 'Mehr zu Karl Muster', '']);
+    const notiz = await b.run('data().then((d) => d.t.note.map((n) => n.text))');
+    assert.deepEqual([notiz.length, notiz[0].replace('!', '')], [1, 'Alte Notiz']);
+    const r = await b.run(async () => {
+      const k = await id('Karl Muster');
+      await act('set_field', { table: 'person', id: k, field: 'height_cm', old: '', new: '17800' });
+      await more(k, 'Medizinisch');
+      const alt = [$('#m_height_cm').value, /178 m/.test($('#dlg').textContent)];
+      await setze($('#m_weight_g'), '72,5');
+      const p = (await data()).p.get(k), gut = [p.height_cm, p.weight_g, $('#m_weight_g').value];
+      await setze($('#m_height_cm'), 'riesig');
+      return [alt, gut, /Zentimetern/.test(meldung()), (await data()).p.get(k).height_cm];
+    });
+    assert.deepEqual(r, [['178', true], ['17800', '72500', '72,5'], true, '17800']);
+    await clean();
+  });
+
+  test('Ein Dialog, der die Frage nach dem Namen verdrängt, hält das Programm nicht an', { timeout: 120000 }, async (t) => {
+    const { b, clean } = await start(t);
+    const r = await b.run(async () => {
+      localStorage.removeItem('user');
+      const k = await id('Karl Muster');
+      await more(k, 'Notizen');
+      const e = feld('Neue Notiz'); e.value = 'Text'; e.dispatchEvent(new Event('change', { bubbles: true }));
+      await bis(() => /Wer arbeitet/.test($('#dlg').textContent), 'Namensfrage');
+      confirmBox('Dazwischen', 'Kommt ungefragt', 'Ja');
+      await warte(200);
+      $('#dlg').close();
+      const lebt = await Promise.race([more(k, 'Fakten').then(() => 'lebt'), warte(3000).then(() => 'hängt')]);
+      meldung();
+      return [lebt, $('#dlg').open];
+    });
+    assert.deepEqual(r, ['lebt', true]);
+    await clean();
+  });
+
   test('Reiter in „Mehr“ bleiben beim Umschalten an derselben Stelle', { timeout: 120000 }, async (t) => {
     const { b, clean } = await start(t);
     const r = await b.run(async () => {

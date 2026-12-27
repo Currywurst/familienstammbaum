@@ -177,13 +177,13 @@ class Bestand {
     ];
   }
   measure(k, v) {
-    if (!v || !/^[\d.,]+$/.test(v)) return v;
-    const n = Number(v.replace(',', '.'));
+    const m = maß(k, v);
+    if (!m) return v;
     if (this.settings.units === 'englisch') {
-      if (k === 'height_cm') return `${Math.floor(n / 30.48)}' ${Math.round((n / 2.54) % 12)}"`;
-      return `${Math.round((n / 453.592) * 10) / 10} lb`.replace('.', ',');
+      if (k === 'height_cm') { const zoll = Math.round(m.n / 2.54); return `${Math.floor(zoll / 12)}' ${zoll % 12}"`; }
+      return `${dezimal(Math.round((m.n / 453.592) * 10) / 10)} lb`;
     }
-    return `${v} ${k === 'height_cm' ? 'cm' : 'g'}`;
+    return k === 'height_cm' ? `${dezimal(m.n)} cm` : `${dezimal(m.n / 1000)} kg`;
   }
   /** Inhalt eines Objekts: Liste aus `{date, place, text, src}`. */
   get(p, k) {
@@ -347,7 +347,9 @@ class Bestand {
     const twins = new Map();
     for (const p of this.t.person) { const k = `${fold(this.name(p))}|${p.sex}|${p.birth_date}`; if (p.name && p.birth_date) twins.set(k, (twins.get(k) || 0) + 1); }
     for (const p of this.t.person) {
-      const add = (code, text, more = {}) => { if (o.all || !this.ignored.has(`${p.id}:${code}`)) out.push({ id: p.id, code, text, ...more }); };
+      // Aus dem alten Programm: dort gilt „Fehler ignorieren“ für die ganze Gruppe.
+      const quiet = { name: this.ignored.has(`${p.id}:names`), date: this.ignored.has(`${p.id}:dates`) };
+      const add = (code, text, more = {}) => { if (o.all || !(quiet[more.kind] || this.ignored.has(`${p.id}:${code}`))) out.push({ id: p.id, code, text, ...more }); };
       if (o.names !== false) nameErrors(p, this, o).forEach((e) => add(e.code, e.text, { field: 'name', kind: 'name', fix: e.fix }));
       if (o.dates !== false) {
         dateErrors(p, this).forEach((e) => add(e.code, e.text, { field: e.field || 'birth_date', kind: 'date' }));
@@ -399,7 +401,7 @@ class Bestand {
       if (a.sex && b.sex && a.sex !== b.sex) continue;
       if (apart(a.birth_date, b.birth_date) || apart(a.death_date, b.death_date)) continue;
       // Schon verglichen und als verschiedene Personen bestätigt.
-      if (this.ignored.has(`${Math.min(a.id, b.id)}:pair:${Math.max(a.id, b.id)}`)) continue;
+      if (this.ignored.has(`${Math.min(a.id, b.id)}:pair:${Math.max(a.id, b.id)}`) || [a, b].every((x) => this.ignored.has(`${x.id}:not_double`))) continue;
       const [ra, rb] = [relatives(a), relatives(b)];
       const share = ['up', 'side', 'kids'].filter((k) => ra[k].some((x) => rb[k].includes(x)));
       const sameBirth = a.birth_date && a.birth_date === b.birth_date;
@@ -612,4 +614,21 @@ function isoOf(s) {
   return m[1] ? ok(+m[3], mo, +m[1]) : `${four(m[3])}-${two(mo)}`;
 }
 
-if (typeof module !== 'undefined') module.exports = { Bestand, modern, dateText, range, age, kinTerm, matcher, isoOf, fold, dateKey, yearOf, MONTHS, NAME_FORMATS, HOUSE_FORMATS, SALUTATIONS, FIELD_NAMES, dayNo };
+const dezimal = (n) => String(Number(n.toFixed(3))).replace('.', ',');
+/** Größe in cm oder Gewicht in g, wie es gemeint ist; null, wenn dort keine Zahl steht.
+ *  Das alte Programm hatte je zwei Felder, „m“ und „cm“ sowie „kg“ und „g“. Steht die Zahl im falschen, kommen 178 m
+ *  oder 3425 kg heraus. Gespeichert bleibt der alte Wert, `alt` nennt ihn so, wie er dort stand. */
+function maß(k, v) {
+  if (!v || !/^\d+([.,]\d+)?$/.test(v)) return null;
+  const n = Number(v.replace(',', '.')), [teil, von, bis, name] = k === 'height_cm' ? [100, 20, 300, 'm'] : [1000, 300, 650000, 'kg'];
+  return n > bis && n / teil >= von && n / teil <= bis ? { n: n / teil, alt: `${dezimal(n / teil)} ${name}` } : { n };
+}
+/** Eingabe in cm (auch „1,78“ für Meter) oder kg als gespeicherter Wert in cm oder g. */
+function maßLesen(k, t) {
+  const v = t.trim().replace(/\s*(cm|kg|m)$/i, '');
+  if (!v) return '';
+  const n = /^\d+([.,]\d+)?$/.test(v) ? Number(v.replace(',', '.')) : NaN, w = k === 'height_cm' ? (n < 3 ? n * 100 : n) : n * 1000;
+  if (!(k === 'height_cm' ? w >= 20 && w <= 300 : w >= 300 && w <= 650000)) throw new Error(k === 'height_cm' ? 'Bitte die Größe in Zentimetern eingeben, zum Beispiel 178.' : 'Bitte das Gewicht in Kilogramm eingeben, zum Beispiel 72 oder 3,4.');
+  return String(Number(w.toFixed(3)));
+}
+if (typeof module !== 'undefined') module.exports = { maß, maßLesen, Bestand, modern, dateText, range, age, kinTerm, matcher, isoOf, fold, dateKey, yearOf, MONTHS, NAME_FORMATS, HOUSE_FORMATS, SALUTATIONS, FIELD_NAMES, dayNo };

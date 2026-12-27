@@ -55,6 +55,7 @@ jobs:
           $exe = Get-ChildItem "$env:LOCALAPPDATA/Familienstammbaum/*.exe" | Where-Object Name -ne 'uninstall.exe' | Select-Object -First 1
           if (-not $exe) { throw 'Programm wurde nicht installiert' }
           Copy-Item crates/core/tests/data/fassung2.stammbaum "$env:TEMP/Muster.stammbaum"
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
           $p = Start-Process $exe.FullName -ArgumentList "$env:TEMP/Muster.stammbaum" -PassThru
           Start-Sleep 20
           $p.Refresh()
@@ -62,6 +63,8 @@ jobs:
           "Fenster: $($p.MainWindowTitle)"
           # Beim Öffnen und Umstellen legt das Programm Sicherungen neben die Datei.
           if (-not (Get-ChildItem "$env:TEMP/Sicherungen/Muster/*.stammbaum")) { throw 'Familiendatei wurde nicht geöffnet' }
+          node release/bedienen.js 9333
+          if ($LASTEXITCODE) { throw 'Bedienung unter Windows fehlgeschlagen' }
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $bild = New-Object System.Drawing.Bitmap $b.Width, $b.Height

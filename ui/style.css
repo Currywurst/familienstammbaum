@@ -16,7 +16,7 @@ input,select,textarea{background:#fff;border:0;box-shadow:var(--feld);height:32p
 input:focus-visible,textarea:focus-visible,select:focus-visible{outline:1px solid var(--acc);outline-offset:0}
 input[type=checkbox],input[type=radio]{box-shadow:none;accent-color:var(--acc)}
 textarea{height:110px;padding:8px;resize:vertical}
-input.bad{outline:2px solid var(--bad)!important;outline-offset:-2px!important}
+input.bad,textarea.bad{outline:2px solid var(--bad)!important;outline-offset:-2px!important}
 select{appearance:none;background:#fff url(bild/pfeil-ab.png) right 6px center/16px no-repeat;padding-right:28px}
 ::-webkit-scrollbar{width:18px;height:18px}
 ::-webkit-scrollbar-track{background:repeating-conic-gradient(#fff 0 25%,#c0c0c0 0 50%) 0 0/2px 2px}
@@ -190,3 +190,4 @@ select.liste option{padding:2px 6px}
 input.quelle,textarea.quelle{background-image:linear-gradient(225deg,#800080 7px,transparent 7px)}
 @media print{#find,#hinweis{display:none!important}}
 .b>.opt,.b>div>.opt{grid-template-columns:minmax(180px,1fr) minmax(0,1.2fr)}
+.hinweis{font-size:.9em}

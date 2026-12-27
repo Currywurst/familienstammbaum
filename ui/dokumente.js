@@ -33,7 +33,12 @@ function textWidth(t, s) {
 
 const groupKey = () => `gruppe_${st.status.path || st.status.file || ''}`;
 const readJson = (k, or) => { try { return JSON.parse(store.get(k)) ?? or; } catch { return or; } };
-const group = () => readJson(groupKey(), []);
+const group = () => {
+  const own = readJson(groupKey(), null);
+  if (Array.isArray(own)) return own;
+  // Noch nichts gewählt: die Auswahl aus dem alten Programm.
+  try { const old = JSON.parse(st.status.settings?.gruppe || '[]'); return Array.isArray(old) ? old : []; } catch { return []; }
+};
 /** Titel, Fußnote und Auswahl gehören zu einer Familiendatei. */
 const optionsKey = (kind) => `druck_${st.status.path || st.status.file || ''}_${kind}`;
 const printOptions = (kind) => {

@@ -150,6 +150,19 @@ pub struct Person {
     pub events: Vec<Event>,
     /// Ehe der Eltern, die auf der Familienseite angezeigt wird.
     pub parents: Option<u32>,
+    /// Bevorzugter Ehepartner: die zuerst gezeigte Ehe, nur bei mehreren Ehen.
+    pub preferred: Option<u32>,
+    pub reference_no: String,
+    /// „Nicht in Kalendern angeben“.
+    pub no_calendar: bool,
+    /// „Diese Beziehung nicht in Tafeln und Verwandtschaftsliste angeben“, gilt für das Elternpaar `parents`.
+    pub hide_father: bool,
+    pub hide_mother: bool,
+    /// „Fehler ignorieren“ bei Namen bzw. bei Geburts-, Todes- und Heiratsdaten.
+    pub ignore_names: bool,
+    pub ignore_dates: bool,
+    /// Bei der Suche nach doppelten Personen nicht mit anderen so gekennzeichneten vergleichen.
+    pub not_double: bool,
     /// Beziehung zu Vater und Mutter je Elternpaar, Kennzahlen siehe [`RELATIONS`].
     pub relations: BTreeMap<u32, (u8, u8)>,
 }
@@ -242,6 +255,8 @@ pub struct LegacyFile {
     pub docs: Vec<DocSettings>,
     /// Stellen, die ein Mensch ansehen sollte.
     pub findings: Vec<String>,
+    /// Gespeicherte Personenauswahl für Listen, Etiketten und Kalender.
+    pub group: Vec<u32>,
 }
 
 fn u16_at(b: &[u8], o: usize) -> u16 {
@@ -273,8 +288,10 @@ struct Reader {
     aux: Vec<u8>,
     reached: BTreeSet<u32>,
     findings: Vec<String>,
-    /// Personen mit ungeklärtem Kennzeichen bzw. geleertem Beruf, gesammelt für je eine Meldung.
-    flagged: Vec<u32>,
+    /// Personen mit unbekanntem Kennzeichen, zusammengeführte und solche mit geleertem Beruf,
+    /// gesammelt für je eine Meldung.
+    unknown: Vec<u32>,
+    merged: Vec<u32>,
     emptied: Vec<u32>,
 }
 
@@ -394,6 +411,7 @@ impl Reader {
             return None;
         }
         let w = |k: usize| u32_at(&r, k);
+        let flags = u16_at(&r, 76);
         let tag = format!("Person {id}");
         let mut name = first_part(&r[86..124]);
         if w(24) != 0 {
@@ -424,10 +442,19 @@ impl Reader {
             weight_g: None,
             events: Vec::new(),
             parents: (w(52) != 0).then_some(w(52)),
+            // 56 zeigt auf die gewählte Ehe, 60 auf die nächste.
+            preferred: (w(56) != 0 && w(60) != 0).then_some(w(56)),
+            reference_no: String::new(),
+            // Bit 1 steht für „in Kalendern angeben“.
+            no_calendar: flags & 2 == 0,
+            hide_father: flags & 1 != 0,
+            hide_mother: flags & 0x4000 != 0,
+            ignore_names: false,
+            ignore_dates: false,
+            not_double: flags & 8 != 0,
             relations: BTreeMap::new(),
         };
         if let Some(couple) = p.parents {
-            let flags = u16_at(&r, 76);
             p.relations.insert(couple, ((flags >> 7 & 7) as u8, (flags >> 10 & 7) as u8));
         }
         if w(16) != 0 {
@@ -449,9 +476,16 @@ impl Reader {
         self.events(&mut p, w(32), kind::EVENTS_B, &tag);
         if self.follow(w(40), kind::MEDICAL, id, &format!("{tag}, Medizinisches")) {
             let m = self.rec(w(40)).to_vec();
-            if m[56] != 0 {
-                self.flagged.push(id);
+            // Bits 0–1 Import-Status (1 neu, 2 kombiniert), 2 und 3 „Fehler ignorieren“.
+            p.ignore_names = m[56] & 4 != 0;
+            p.ignore_dates = m[56] & 8 != 0;
+            if m[56] & 3 == 2 {
+                self.merged.push(id);
             }
+            if m[56] & 0xf0 != 0 || m[56] & 3 == 3 {
+                self.unknown.push(id);
+            }
+            p.reference_no = first_part(&m[32..56]).trim().to_string();
             p.cause_of_death = self.text(u32_at(&m, 8), kind::CAUSE, id, &format!("{tag}, Todesursache"));
             p.medical = self.text(u32_at(&m, 16), kind::MEDICAL_TEXT, id, &format!("{tag}, Mediz. Info"));
             let mut measure = |o: usize, max: f32, what: &str| {
@@ -554,8 +588,15 @@ pub fn read(bytes: &[u8]) -> Result<LegacyFile, LegacyError> {
     if ind.is_empty() || ind.len() % PERSON != 0 || aux.is_empty() || aux.len() % AUX != 0 {
         return Err(LegacyError::Format("unerwartete Satzlänge".into()));
     }
-    let mut rd =
-        Reader { ind, aux, reached: BTreeSet::new(), findings: Vec::new(), flagged: Vec::new(), emptied: Vec::new() };
+    let mut rd = Reader {
+        ind,
+        aux,
+        reached: BTreeSet::new(),
+        findings: Vec::new(),
+        unknown: Vec::new(),
+        merged: Vec::new(),
+        emptied: Vec::new(),
+    };
     let mut out = LegacyFile::default();
     for row in 0..13 {
         let at = LABELS_AT + 4 * row;
@@ -594,6 +635,19 @@ pub fn read(bytes: &[u8]) -> Result<LegacyFile, LegacyError> {
         .filter(|e| e.is_stream() && !e.is_empty())
         .map(|e| e.path().to_string_lossy().into_owned())
         .collect();
+    if let Some(path) = paths.iter().find(|p| p.ends_with("COMMON.IGP")) {
+        let mut raw = Vec::new();
+        file.open_stream(path)?.read_to_end(&mut raw)?;
+        out.group = raw.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect();
+        // Dieselbe Auswahl steht als Bit 13 in jedem Personensatz; gelöschte Personen fallen weg.
+        out.group.retain(|id| out.persons.iter().any(|p| p.id == *id));
+        let marked = |id: u32| u16_at(&rd.ind, id as usize * PERSON + 76) & 0x2000 != 0;
+        let differ = out.persons.iter().filter(|p| marked(p.id) != out.group.contains(&p.id)).count();
+        if differ > 0 {
+            rd.findings
+                .push(format!("Personenauswahl für Ausdrucke: bei {differ} Personen widersprüchlich, bitte prüfen"));
+        }
+    }
     let mut stored = BTreeSet::new();
     for path in paths.iter().filter(|p| p.contains(".FIN")) {
         let base = path.trim_start_matches('/').split('/').next().unwrap_or_default().to_string();
@@ -626,7 +680,8 @@ pub fn read(bytes: &[u8]) -> Result<LegacyFile, LegacyError> {
         }
     }
     for (ids, what) in [
-        (&rd.flagged, "Kennzeichen im Satz „Medizinisches“, Bedeutung ungeklärt"),
+        (&rd.merged, "Im alten Programm aus zwei Einträgen verbunden („Kombinierte Personen“), nur zur Kenntnis"),
+        (&rd.unknown, "Unbekanntes Kennzeichen im Satz „Medizinisches“"),
         (&rd.emptied, "Beruf im alten Programm geleert, bitte prüfen"),
     ] {
         if !ids.is_empty() {
@@ -709,6 +764,11 @@ fn check_links(f: &LegacyFile, findings: &mut Vec<String>) {
         if let Some(m) = p.parents {
             if !unions.get(&m).is_some_and(|u| u.children.contains(&p.id)) {
                 findings.push(format!("Person {}: Eltern {m} führen sie nicht als Kind", p.id));
+            }
+        }
+        if let Some(m) = p.preferred {
+            if !unions.get(&m).is_some_and(|u| [u.partner1, u.partner2].contains(&Some(p.id))) {
+                findings.push(format!("Person {}: bevorzugte Ehe {m} gehört nicht zu ihr", p.id));
             }
         }
         if sets.len() > 1 {
@@ -815,7 +875,8 @@ mod tests {
             aux: file,
             reached: BTreeSet::new(),
             findings: Vec::new(),
-            flagged: Vec::new(),
+            unknown: Vec::new(),
+            merged: Vec::new(),
             emptied: Vec::new(),
         };
         let d = rd.doc("anc", 3).unwrap();
