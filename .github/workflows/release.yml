@@ -55,7 +55,13 @@ jobs:
           $exe = Get-ChildItem "$env:LOCALAPPDATA/Familienstammbaum/*.exe" | Where-Object Name -ne 'uninstall.exe' | Select-Object -First 1
           if (-not $exe) { throw 'Programm wurde nicht installiert' }
           Copy-Item crates/core/tests/data/fassung2.stammbaum "$env:TEMP/Muster.stammbaum"
+          # Fernsteuerung nur auf diesem Prüfrechner einschalten, das Programm selbst enthält sie nicht.
           $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
+          foreach ($h in 'HKCU:', 'HKLM:') {
+            $k = "$h/Software/Policies/Microsoft/Edge/WebView2/AdditionalBrowserArguments"
+            New-Item $k -Force | Out-Null
+            Set-ItemProperty $k $exe.Name '--remote-debugging-port=9333'
+          }
           $p = Start-Process $exe.FullName -ArgumentList "$env:TEMP/Muster.stammbaum" -PassThru
           Start-Sleep 20
           $p.Refresh()
@@ -64,12 +70,18 @@ jobs:
           # Beim Öffnen und Umstellen legt das Programm Sicherungen neben die Datei.
           if (-not (Get-ChildItem "$env:TEMP/Sicherungen/Muster/*.stammbaum")) { throw 'Familiendatei wurde nicht geöffnet' }
           node release/bedienen.js 9333
-          if ($LASTEXITCODE) { throw 'Bedienung unter Windows fehlgeschlagen' }
+          $fehler = $LASTEXITCODE
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $bild = New-Object System.Drawing.Bitmap $b.Width, $b.Height
           [System.Drawing.Graphics]::FromImage($bild).CopyFromScreen(0, 0, 0, 0, $bild.Size)
           $bild.Save("$PWD/windows.png")
+          if ($fehler) {
+            Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | ForEach-Object { "$($_.ProcessId) <- $($_.ParentProcessId): $($_.CommandLine)" }
+            Get-NetTCPConnection -State Listen | Format-Table LocalAddress, LocalPort, OwningProcess
+            curl.exe -s -m 5 http://127.0.0.1:9333/json
+            throw 'Bedienung unter Windows fehlgeschlagen'
+          }
           Stop-Process $p
       - if: matrix.name == 'windows' && !cancelled()
         uses: actions/upload-artifact@v4
