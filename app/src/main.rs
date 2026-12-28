@@ -69,7 +69,9 @@ async fn newest(app: &AppHandle) -> Result<Option<tauri_plugin_updater::Update>,
     let set =
         app.config().plugins.0.get("updater").and_then(|u| u["endpoints"].as_array()).is_some_and(|e| !e.is_empty());
     if !set {
-        return Err("Diese Ausgabe sucht nicht selbst nach Updates. Aus dem Microsoft Store kommen sie von allein.".into());
+        return Err(
+            "Diese Ausgabe sucht nicht selbst nach Updates. Aus dem Microsoft Store kommen sie von allein.".into()
+        );
     }
     let check = async { app.updater_builder().timeout(std::time::Duration::from_secs(20)).build()?.check().await };
     check.await.map_err(|e| format!("Die Suche nach Updates ist fehlgeschlagen: {e}"))

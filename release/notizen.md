@@ -1,16 +1,8 @@
-- Notizen unter Windows: Aus alten Dateien mit eingebetteten Bildern kamen Bildteile als unlesbare Notizen herein, und das Programm hing. Behoben. Wer unter Windows übernommen hat, übernimmt die alte Datei bitte neu
-- Titel wie im alten Programm: „Werkzeugmacher“, „Dr.“ und andere Angaben stehen wieder im Feld „Titel“ statt unter „Beruf“. Bestehende Dateien stellt das Programm beim ersten Öffnen nach einer Sicherung um; das lässt sich zurücknehmen
-- „Kind anfügen“ fragt wie früher nach den Geschwistern und nach der Beziehung zu den neuen Eltern
-- Bei zweistelligen Jahren („5.3.24“) wählst du das volle Jahr aus, statt eine Fehlermeldung zu bekommen
-- Bei Rückfragen zum Löschen und Abtrennen ist jetzt „Abbrechen“ vorgewählt
-- „Andere Eltern“ zeigt die Art der Beziehung, zum Beispiel (N) für „Natürlich“
-- Listen zeigen bei fehlender Anschrift wie früher die des Ehepartners, der Mutter oder des Vaters
-- Altersangaben rechnen wie das alte Programm („27 (ca.)“ bei ungenauen Daten)
-- Bei zwei Ehen kommt der bevorzugte Ehepartner jetzt so an, wie er im alten Programm eingestellt war. Bisher galt immer der zuerst gespeicherte. Bestehende Dateien werden mit umgestellt, eigene Änderungen bleiben
-- „Mehr zu“ sieht aus wie im alten Programm, mit einer großen Fläche für Notizen
-- Neu wie im alten Programm: Referenznummer für die Heirat, eigene Quelle zur Todesursache, Schnellfelder für jeden Fakt einzeln, einzelne Adressfelder in Listen, Bildsuche nach Feld, Abspielzeit im Sammelalbum
-- Die Übernahme meldet Angaben, die sie nicht deuten kann, statt sie zu übergehen
-- „vor“, „nach“ und „ca.“ bei Daten aus der alten Datei kommen jetzt richtig an. Bisher erschienen sie als „unklar“
-- Sammelalbum: Steht ein Bild in mehreren Rahmen, kommen alle an, auch mit Titel, Kategorie, Beschreibung, Datum und der Auswahl für Tafeln, Etiketten und Familienblatt. Bestehende Dateien werden ergänzt
-- Notizen, Sammelalben und Referenznummern von Heiraten werden übernommen. Bisher brach die Übernahme bei einer Notiz zur Heirat ab
-- Ahnen- und Nachkommentafel übernehmen aus der alten Datei auch Anordnung, Kästchen, Linien, Farben und Optionen. Selbst geänderte Einstellungen bleiben
+- Familienstammbaum steht jetzt unter der freien MIT-Lizenz. Du darfst das Programm kostenlos nutzen, ändern und weitergeben
+- Die Lizenztexte aller verwendeten Bausteine liegen dem Programm bei
+- Was mit deinen Daten geschieht, steht jetzt in einer eigenen Datenschutzerklärung. Kurz: Sie bleiben auf deinem Rechner
+- Vorbereitet für den Microsoft Store, damit Windows das Programm dort künftig ohne Warnung installiert
+
+An den Familiendaten und an der Bedienung ändert sich nichts. Wer 0.1.2 benutzt, kann in Ruhe umsteigen.
+
+Meldet Windows „Der Computer wurde durch Windows geschützt“: „Weitere Informationen“, dann „Trotzdem ausführen“. Ist die „Intelligente App-Steuerung“ eingeschaltet, kann Windows die Installation ganz sperren.
