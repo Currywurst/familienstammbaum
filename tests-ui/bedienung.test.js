@@ -115,7 +115,7 @@ describe('Bedienung im Browser', { skip, concurrency: Math.max(1, Math.min(4, Ma
     assert.deepEqual(await kids(), ['Otto Muster', 'Neu Muster', 'Eva Muster']);
     await b.run(async () => { st.person = await id('Neu Muster'); await menu('Personen', 'Kind abtrennen'); await knopf('Abtrennen'); });
     assert.deepEqual(await kids(), ['Otto Muster', 'Eva Muster']);
-    await b.run(async () => { await menu('Personen', 'Kind anfügen'); await waehle('Neu'); });
+    await b.run(async () => { await menu('Personen', 'Kind anfügen'); await waehle('Neu'); await knopf('Anfügen'); });
     assert.deepEqual(await kids(), ['Otto Muster', 'Eva Muster', 'Neu Muster']);
     for (let i = 0; i < 5; i++) { await b.run("menu('Bearbeiten', 'Rückgängig')"); await b.run('meldung()'); }
     assert.deepEqual(await kids(), ['Otto Muster', 'Eva Muster']);
@@ -130,13 +130,14 @@ describe('Bedienung im Browser', { skip, concurrency: Math.max(1, Math.min(4, Ma
       name.focus(); await menu('Ansicht', 'Quelle'); (await bis(() => $('#quelle'), 'Quelle')).value = 'Kirchenbuch Seite 3'; await knopf('OK');
       await menu('Ansicht', 'Mehr zur Heirat');
       await setze($('#c_other_place'), 'Rathaus');
+      await setze($('#c_reference_no'), 'E 12');
       await knopf('Notizen');
       await setze(feld('Neue Notiz'), 'Schöne Feier');
       $('#dlg').close(); await ruhe();
       const d = await data(), c = d.c.get(st.couple);
-      return [d.src(await id('Karl Muster'), 'name'), c.other_place, d.t.note.find((n) => n.couple_id === c.id)?.text, !!document.querySelector('input.quelle')];
+      return [d.src(await id('Karl Muster'), 'name'), c.other_place, c.reference_no, d.t.note.find((n) => n.couple_id === c.id)?.text, !!document.querySelector('input.quelle')];
     });
-    assert.deepEqual(r, ['Kirchenbuch Seite 3', 'Rathaus', 'Schöne Feier', true]);
+    assert.deepEqual(r, ['Kirchenbuch Seite 3', 'Rathaus', 'E 12', 'Schöne Feier', true]);
     await clean();
   });
 
@@ -177,6 +178,29 @@ describe('Bedienung im Browser', { skip, concurrency: Math.max(1, Math.min(4, Ma
       return [eins, zwei, /Fehler suchen/.test(fehler), vorher - (await data()).p.size, (await data()).parents(await id('Uwe Muster')).father === await id('Otto Muster')];
     });
     assert.deepEqual(r, ['1 von 5', '2 von 5', true, 1, true]);
+    await clean();
+  });
+
+  test('Kind mit Eltern anfügen: Geschwister und Beziehung wie im alten Programm; zweistelliges Jahr', { timeout: 120000 }, async (t) => {
+    const { b, clean } = await start(t);
+    const r = await b.run(async () => {
+      const otto = await id('Otto Muster'), eva = await id('Eva Muster'), alt = st.couple;
+      const neu = await act('add_partner', { person: await act('add_person', { name: 'Paul Pflege', sex: 'M' }), name: 'Pia Pflege' });
+      st.couple = neu; await go('family');
+      await menu('Personen', 'Kind anfügen'); await waehle('Otto');
+      const frage = $('#dlg').textContent, vor = document.activeElement.textContent, wahl = [...$('#dlg').querySelectorAll('select')].map((s) => s.value);
+      const haken = $('#dlg input[type=checkbox]'); haken.click();
+      await setze($('#dlg select'), 'Pflege'); await knopf('Anfügen');
+      const d = await data(), l = d.t.child.filter((c) => c.couple_id === neu).map((c) => [c.person_id === otto ? 'Otto' : c.person_id === eva ? 'Eva' : '?', c.father_relation, c.mother_relation]);
+      return { frage: frage.includes('Geschwister') && frage.includes('Beziehung zu Paul Pflege'), vor, wahl, l, bleibt: d.children(d.c.get(alt)).length };
+    });
+    assert.deepEqual(r, { frage: true, vor: 'Abbrechen', wahl: ['Stief', 'Stief'], l: [['Otto', 'Pflege', 'Stief'], ['Eva', 'Pflege', 'Stief']], bleibt: 2 });
+    const j = await b.run(async () => {
+      const lauf = async (text, was) => { const p = fullYear(text).catch((e) => `!${e}`); const s = $('#jahrwahl'); if (!s) return p; const l = [...s.options].map((x) => x.value); if (was) s.value = was; [...$('#jahr').querySelectorAll('button')].find((x) => x.textContent === (was ? 'OK' : 'Abbrechen')).click(); return [l.slice(0, 2), await p]; };
+      const n = new Date().getFullYear(), y = String((n - 2) % 100).padStart(2, '0');
+      return [(await lauf(`5.3.${y}`, String(n - 102)))[1] === `5.3.${n - 102}`, (await lauf('um 3. Mai 99', '1899'))[1], (await lauf('3 mai 99'))[1][0], await lauf('5.3.1731/32'), await lauf('18. November'), await lauf('1924')];
+    });
+    assert.deepEqual(j, [true, 'um 3. Mai 1899', '!', '5.3.1731/32', '18. November', '1924']);
     await clean();
   });
 
@@ -248,7 +272,7 @@ describe('Bedienung im Browser', { skip, concurrency: Math.max(1, Math.min(4, Ma
     const [offen, titel, text] = await lage();
     assert.deepEqual([offen, titel, /Nicht gespeichert/.test(text), await b.run("feld('Neue Notiz').value")], [true, 'Mehr zu Karl Muster', true, 'Alte Notiz']);
     await klick('#dlg textarea'); await b.type('!');
-    await klick('#dlg [role=tab]', 'Medizinisch');
+    await klick('#dlg [role=tab]', 'Mediz. Info');
     await b.type('Eva'); await b.key('Enter'); await b.run('ruhe()');
     assert.deepEqual(await lage(), [true, 'Mehr zu Karl Muster', '']);
     const notiz = await b.run('data().then((d) => d.t.note.map((n) => n.text))');

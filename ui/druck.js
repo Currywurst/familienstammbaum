@@ -10,7 +10,7 @@ const FONTS = {
 const COLORS = { Schwarz: '#000', Blau: '#00f', Zyan: '#0ff', Grün: '#0f0', Magenta: '#f0f', Rot: '#f00', Gelb: '#ff0', Weiß: '#fff', Dunkelblau: '#000080', Dunkelzyan: '#008080', Dunkelgrün: '#008000', Dunkelmagenta: '#800080', Dunkelrot: '#800000', Dunkelgelb: '#808000', Dunkelgrau: '#808080', Hellgrau: '#c0c0c0' };
 const COMMON = {
   titleMode: 'auto', title: '', titleAll: false, foot: '', footBox: false, pageNo: true, firstNo: 1, paper: 'A4', landscape: false, margin: 1.5, zoom: '1', fonts: {},
-  box: 'rechteck', fill: 'Weiß', shadow: 'Dunkelgrau', line: 'dünn', lineColor: 'Schwarz', border: 'kein', borderColor: 'Schwarz', back: 'Weiß',
+  box: 'rechteck', fill: 'Weiß', shadow: 'Schwarz', line: 'dünn', lineColor: 'Schwarz', border: 'kein', borderColor: 'Schwarz', back: 'Weiß',
   labels: 'kurz', emptyNames: false, sources: false, show: {}, nameOpt: {}, picPlace: 'left', picWidth: 2,
 };
 // Vorgaben wie im alten Programm: wirkliche Größe, bei Bedarf auf mehreren Seiten zum Zusammenkleben.

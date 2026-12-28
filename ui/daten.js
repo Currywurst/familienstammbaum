@@ -11,6 +11,12 @@ function modern(iso) {
   if (!/^\?[0-9a-f]{8}$/.test(iso || '')) return iso;
   const v = parseInt(iso.slice(1), 16), a = v >>> 20, b = (v >>> 4) & 0xfff;
   if (v === 0x3c02) return '?';
+  // „vor“, „ca.“ und „nach“ aus Dateien früherer Fassungen, siehe LegacyDate::decode.
+  const y = v >>> 16, m = (v >>> 9) & 15, d = (v >>> 3) & 31, sign = '<~ >'[v & 7];
+  if (sign && !(v & 0xe100) && y > 0 && y <= 2200 && m <= 12 && (m || !d)) {
+    const two = (n) => String(n).padStart(2, '0');
+    return sign.trim() + String(y).padStart(4, '0') + (m ? `-${two(m)}` : '') + (m && d ? `-${two(d)}` : '');
+  }
   return (v & 0xf000f) === 4 && a > 0 && a < b && b <= 2200 ? [a, b].map((y) => String(y).padStart(4, '0')).join('/') : iso;
 }
 /** `1921-03-12`, `~1900`, `1700/1799`, `?` als Text im eingestellten Stil. */
@@ -51,14 +57,18 @@ function range(raw) {
 }
 const YEAR = 365.2425;
 const yearOf = (iso) => Number(/\d{4}/.exec(modern(iso) || '')?.[0]) || 0;
-/** Volle Jahre zwischen zwei Daten; `ca.` bei ungenauen Angaben, leer ohne Angabe. */
+/** Alter wie im alten Programm: volle Jahre; fehlende Tage und Monate zählen ab Jahresanfang, dann mit „(ca.)“. Leer ohne Zieldatum, „?“ wenn sich nichts rechnen lässt. */
 function age(from, to) {
-  const [a, b] = [range(from), range(to)];
-  if (!a || !b || [...a, ...b].some((x) => !Number.isFinite(x))) return '';
-  if (a[0] !== a[1] || b[0] !== b[1]) return `ca. ${Math.max(0, yearOf(to) - yearOf(from))}`;
-  const [y, m, d] = from.split('-').map(Number), [Y, M, D] = to.split('-').map(Number);
-  return String(Y - y - (M < m || (M === m && D < d) ? 1 : 0));
+  if (!to) return '';
+  const teile = (x) => { const iso = modern(x) || '', t = /^[~<>]?(\d{4})(?:-(\d\d))?(?:-(\d\d))?/.exec(iso); return t && Number(t[1]) ? { n: [t[1], t[2] || 1, t[3] || 1].map(Number), ca: !t[3] || iso.length !== 10 } : null; };
+  const [a, b] = [teile(from), teile(to)];
+  if (!a || !b) return '?';
+  const voll = ([y, m, d], [Y, M, D]) => Y - y - (M < m || (M === m && D < d) ? 1 : 0);
+  const n = voll(a.n, b.n), jahre = n < 0 ? -voll(b.n, a.n) : n;
+  return `${jahre}${a.ca || b.ca ? ' (ca.)' : ''}`;
 }
+/** Frühestes Datum, oder leer, sobald eines fehlt: Dann ist offen, welches das erste war. */
+const erstes = (l) => (l.every(Boolean) ? [...l].sort((a, b) => dateKey(a) - dateKey(b))[0] || '' : '');
 /** Sortierschlüssel: ohne Datum zuletzt. */
 const dateKey = (iso) => { const r = range(iso); return r ? (Number.isFinite(r[0]) ? r[0] : r[1] - 0.5) : Infinity; };
 const fold = (s) => String(s || '').toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -130,7 +140,7 @@ class Bestand {
   salutation(p) {
     if (p.title) return p.title;
     const s = { ...SALUTATIONS, ...Object.fromEntries(Object.entries(this.settings).filter(([k]) => k.startsWith('sal_')).map(([k, v]) => [k.slice(4), v])) };
-    const y = Number(age(p.birth_date, this.today).replace('ca. ', '') || 99);
+    const y = ((n) => (Number.isNaN(n) ? 99 : n))(parseInt(age(p.birth_date, this.today), 10));
     const kind = this.living(p) && y < Number(s.age) ? 'child' : this.couples(p.id).length ? 'married' : 'single';
     return p.sex ? s[`${p.sex.toLowerCase()}_${kind}`] : '';
   }
@@ -146,13 +156,13 @@ class Bestand {
   }
 
   address(p) { return [p.street1, p.street2, [p.postcode, p.city].filter(Boolean).join(' '), p.region, p.country].filter(Boolean); }
-  /** Eigene Anschrift, sonst die des Ehepartners oder der Eltern (`from` nennt dann, von wem). */
+  /** Eigene Anschrift, sonst wie im alten Programm die des Ehepartners (Ehe ohne Endstatus), der Mutter, des Vaters. `from` nennt, von wem. */
   home(p) {
     const own = this.address(p);
     if (own.length) return { lines: own };
-    const c = this.couples(p.id).find((x) => !this.ended(x));
+    const [c] = this.couples(p.id);
     const { father, mother } = this.parents(p.id);
-    for (const id of [c && this.partner(c, p.id), father, mother]) {
+    for (const id of [c && !c.end_status && this.partner(c, p.id), mother, father]) {
       const q = this.p.get(id), a = q ? this.address(q) : [];
       if (a.length) return { lines: a, from: q };
     }
@@ -166,11 +176,13 @@ class Bestand {
       { k: 'name', t: 'Name' }, { k: 'picture', t: 'Bild/Objekt' }, { k: 'years', t: 'Geburts- und Sterbejahr', bare: 1 },
       { k: 'birth', t: 'Geburt', s: 'geb.', z: '*', d: 1 }, { k: 'death', t: 'Tod', s: 'gest.', z: '†', d: 1 },
       { k: 'marriage', t: w.marriage, s: 'verh.', z: '⚭', d: 1 }, { k: 'marriage_end', t: `Ende der ${w.marriage === 'Heirat' ? 'Ehe' : w.marriage}`, s: 'Ende', z: '⚮', d: 1 }, { k: 'marriage_other', t: w.other, d: 1 },
+      { k: 'marriage_status', t: 'Anfangsstatus der Beziehung', s: 'Anfangsstatus' }, { k: 'marriage_end_status', t: 'Endstatus der Beziehung', s: 'Endstatus' }, { k: 'marriage_ref', t: `Referenznummer für ${w.marriage}`, s: 'Ref.nr. Heirat' },
       { k: 'spouses', t: 'Ehepartner' }, { k: 'parents', t: 'Eltern' }, { k: 'father', t: 'Vater' }, { k: 'mother', t: 'Mutter' }, { k: 'parent_relation', t: 'Beziehung zu Eltern', s: 'Bez. zu Eltern' },
       { k: 'children', t: 'Kinder' }, { k: 'child_count', t: 'Anzahl der Kinder' }, { k: 'siblings', t: 'Geschwister' },
       ...this.labels.map((l, i) => ({ k: `event${i + 1}`, t: l, d: 1 })),
       { k: 'sex', t: 'Geschlecht' }, { k: 'title', t: 'Titel' }, { k: 'alias', t: 'Genannt' }, { k: 'occupation', t: 'Beruf' }, { k: 'reference_no', t: 'Referenznummer', s: 'Ref.nr.' },
       { k: 'address', t: 'Adresse', s: 'Adr.' }, { k: 'phone', t: 'Telefon', s: 'Tel.' },
+      { k: 'street1', t: '1. Straßenangabe' }, { k: 'street2', t: '2. Straßenangabe' }, { k: 'postcode', t: 'Postleitzahl', s: 'PLZ' }, { k: 'city', t: 'Ort' }, { k: 'region', t: 'Bundesland/Kanton/Provinz', s: 'BL' }, { k: 'country', t: 'Land' },
       { k: 'cause_of_death', t: 'Todesursache' }, { k: 'medical', t: 'Medizinische Informationen', s: 'Mediz. Info' }, { k: 'height_cm', t: 'Größe', s: 'Gr.' }, { k: 'weight_g', t: 'Gewicht', s: 'Gew.' },
       { k: 'age', t: 'Alter' }, { k: 'age_death', t: 'Alter beim Tod', s: 'Alter b. Tod' }, { k: 'age_marriage', t: `Alter bei ${w.marriage}`, s: `Alter b. ${w.marriage}` }, { k: 'age_first', t: 'Alter bei Geburt des 1. Kindes', s: 'Alter b. 1. Geb.' }, { k: 'age_last', t: 'Alter bei Geburt des letzten Kindes', s: 'Alter b. letzter Geb.' },
       { k: 'notes', t: 'Notizen' }, { k: 'marriage_notes', t: `Notizen zur ${w.marriage}` },
@@ -204,6 +216,12 @@ class Bestand {
       case 'marriage': return cs.flatMap((c) => both(c, 'start', this.src(c.id, 'start', true)));
       case 'marriage_end': return cs.flatMap((c) => (c.end_date || c.end_place || c.end_status ? [{ date: c.end_date, place: c.end_place, text: c.end_status, src: this.src(c.id, 'end', true) }] : []));
       case 'marriage_other': return cs.flatMap((c) => both(c, 'other', this.src(c.id, 'other', true)));
+      case 'marriage_status': return cs.flatMap((c) => text(c.start_status));
+      case 'marriage_end_status': return cs.flatMap((c) => text(c.end_status));
+      case 'marriage_ref': return cs.flatMap((c) => text(c.reference_no));
+      case 'street1': case 'street2': case 'postcode': case 'city': case 'region': case 'country': { const q = this.home(p).from || p; return text(q[k], this.src(q.id, 'address')); }
+      case 'phone': return text(p[k], this.src(p.id, 'address'));
+      case 'cause_of_death': return text(p[k], this.src(p.id, 'cause'));
       case 'spouses': return cs.flatMap((c) => text(name(this.partner(c, p.id))));
       case 'parents': return text([up.father, up.mother].map(name).filter(Boolean).join(' und '));
       case 'father': case 'mother': return text(name(up[k]));
@@ -212,12 +230,12 @@ class Bestand {
       case 'child_count': return text(String(cs.reduce((n, c) => n + this.children(c).length, 0) || ''));
       case 'siblings': return text(this.siblings(p.id).map(name).filter(Boolean).join(', '));
       case 'sex': return text({ M: 'männlich', W: 'weiblich' }[p.sex]);
-      case 'address': return text(this.address(p).join(', '), this.src(p.id, 'address'));
+      case 'address': { const { lines, from } = this.home(p); return text(lines.join(', '), this.src((from || p).id, 'address')); }
       case 'height_cm': case 'weight_g': return text(this.measure(k, p[k]));
-      case 'age': return text(this.living(p) && age(p.birth_date, this.today));
+      case 'age': return text(this.living(p) && p.birth_date && age(p.birth_date, this.today));
       case 'age_death': return text(age(p.birth_date, p.death_date));
-      case 'age_marriage': return text(cs.map((c) => age(p.birth_date, c.start_date)).filter(Boolean).join(', '));
-      case 'age_first': return text(age(p.birth_date, births()[0]));
+      case 'age_marriage': return text(age(p.birth_date, erstes(cs.map((c) => c.start_date))));
+      case 'age_first': return text(age(p.birth_date, erstes(cs.flatMap((c) => this.children(c)).map((i) => this.p.get(i)?.birth_date))));
       case 'age_last': return text(age(p.birth_date, births().at(-1)));
       case 'notes': return (this.note.get(p.id) || []).map((n) => ({ text: n.text }));
       case 'marriage_notes': return cs.flatMap((c) => (this.noteC.get(c.id) || []).map((n) => ({ text: n.text })));
@@ -360,7 +378,7 @@ class Bestand {
         if (!p.birth_date) add('empty_birth', 'Geburtsdatum fehlt', { kind: 'empty' });
         for (const c of this.couples(p.id)) if (!c.start_date) add(`empty_marriage:${c.id}`, `${this.words.marriage}sdatum mit ${this.name(this.p.get(this.partner(c, p.id)))} fehlt`, { kind: 'empty' });
       }
-      if (o.caps) for (const [k, t] of [['birth_place', 'Geburtsort'], ['death_place', 'Sterbeort'], ['city', 'Ort'], ['occupation', 'Beruf']]) if (/^\p{Ll}/u.test(p[k])) add(`caps:${k}`, `Groß-/Kleinschreibung von ${t} ist u.U. nicht korrekt`, { field: k, kind: 'caps', fix: { [k]: p[k][0].toUpperCase() + p[k].slice(1) } });
+      if (o.caps) for (const [k, t] of [['birth_place', 'Geburtsort'], ['death_place', 'Sterbeort'], ['city', 'Ort'], ['title', 'Titel'], ['occupation', 'Beruf']]) if (/^\p{Ll}/u.test(p[k])) add(`caps:${k}`, `Groß-/Kleinschreibung von ${t} ist u.U. nicht korrekt`, { field: k, kind: 'caps', fix: { [k]: p[k][0].toUpperCase() + p[k].slice(1) } });
     }
     return out;
   }
@@ -458,7 +476,10 @@ class Bestand {
     if (!q) throw 'Die Suchangabe fehlt.';
     const [k, part] = field.split('|');
     const values = (p) => {
-      if (k === 'all') return [p.name, p.alias, p.title, p.occupation, p.medical, p.cause_of_death, p.birth_place, p.death_place, p.reference_no, p.phone, ...this.address(p), ...(this.event.get(p.id) || []).map((e) => e.text), ...(this.note.get(p.id) || []).map((n) => n.text), ...this.couples(p.id).flatMap((c) => [c.start_place, c.end_place, c.other_place, ...(this.noteC.get(c.id) || []).map((n) => n.text)])];
+      if (k === 'all') return [p.name, p.alias, p.title, p.occupation, p.medical, p.cause_of_death, p.birth_place, p.death_place, p.reference_no, p.phone, ...this.address(p), ...(this.event.get(p.id) || []).map((e) => e.text), ...(this.note.get(p.id) || []).map((n) => n.text), ...this.couples(p.id).flatMap((c) => [c.start_place, c.end_place, c.other_place, c.reference_no, ...(this.noteC.get(c.id) || []).map((n) => n.text)])];
+      // Gesucht wird in den eigenen Angaben, nicht in übernommenen Anschriften.
+      if (k === 'address') return [this.address(p).join(', ')];
+      if (/^(street[12]|city|region|postcode|country)$/.test(k)) return [p[k]];
       if (k === 'living') return [this.living(p) ? 'Ja' : 'Nein'];
       if (k === 'sex') return [this.get(p, 'sex')[0]?.text || 'Unbekannt'];
       if (k === 'name') return [this.name(p), this.name(p, { format: 2 }), p.name];

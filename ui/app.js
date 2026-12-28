@@ -69,6 +69,7 @@ function dialog(title, body, buttons = [], onclose) {
     f?.();
   };
   d.oncancel = (e) => { e.preventDefault(); d.close(); };
+  d.className = '';
   if (!d.open) d.showModal();
   return d;
 }
@@ -88,12 +89,30 @@ function ask(title, label, value = '', extra) {
     i.select();
   });
 }
-function confirmBox(title, text, yes) {
+function confirmBox(title, text, yes, more) {
   return new Promise((done) => {
     let r = false;
-    dialog(title, h('p', {}, text), [btn(yes, () => { r = true; $('#dlg').close(); }, true), btn('Abbrechen', () => $('#dlg').close())], () => done(r));
+    dialog(title, [h('p', {}, text), more], [btn(yes, () => { r = true; $('#dlg').close(); }), btn('Abbrechen', () => $('#dlg').close(), true)], () => done(r));
     verdraengt = () => done(false);
+    // Wie im alten Programm ist die harmlose Antwort vorgewählt.
+    $('#dlg .main').focus();
   });
+}
+/** Zweistelliges Jahr nach Tag und Monat: fragt wie das alte Programm nach dem Jahrhundert. Eigenes Fenster, damit ein offener Dialog stehen bleibt. */
+async function fullYear(text) {
+  const m = /^((?:\D+\s)?\d{1,2}[./\s]\s*(?:\d{1,2}[./\s]|[a-zäö]{3,}\.?\s)\s*)(\d\d)$/i.exec(text.trim());
+  if (!m) return text;
+  const now = new Date().getFullYear(), years = [];
+  for (let y = Math.floor(now / 100) * 100 + Number(m[2]); y >= 1000; y -= 100) if (y <= now) years.push(y);
+  const wahl = h('select', { id: 'jahrwahl' }, years.map((y) => h('option', { value: y }, y)));
+  let r = null;
+  const d = h('dialog', { id: 'jahr' }, h('header', {}, 'Datumsfehler'), h('div', { className: 'b' }, h('label', { htmlFor: 'jahrwahl' }, 'Wählen Sie das gesamte Jahr aus:'), wahl),
+    h('div', { className: 'f' }, btn('OK', () => { r = m[1] + wahl.value; d.close(); }, true), btn('Abbrechen', () => d.close())));
+  document.body.append(d);
+  await new Promise((done) => { d.addEventListener('close', done); d.showModal(); wahl.focus(); });
+  d.remove();
+  if (r === null) throw 'Nicht gespeichert, weil das Jahr noch nicht eindeutig ist.';
+  return r;
 }
 async function needUser() {
   if (user()) return true;
@@ -127,7 +146,7 @@ function field(o) {
       offen = false;
       el.classList.remove('bad');
       last = want;
-      await o.save(o.value ?? '', want);
+      await o.save(o.value ?? '', o.date ? await fullYear(want) : want);
       // Steht das Feld nicht mehr auf dem Bildschirm, ist auch nichts neu zu zeichnen.
       const box = el.closest('dialog');
       if (el.isConnected && (!box || box.open)) after = o.after?.();
@@ -154,7 +173,7 @@ const shownDate = (r, name) => (r[`${name}_text`] !== undefined && r[name] && mo
 const rowField = (table, r, name, label, extra = {}) => {
   const src = sourceOf(table, name), couple = table === 'couple';
   return field({
-    label, value: r[name] ?? '', shown: shownDate(r, name), quick: quickKind(table, name), ...(src ? { src: { owner: { [table]: r.id }, field: src }, marked: !!st.db?.src(r.id, src, couple) } : {}), ...extra,
+    label, value: r[name] ?? '', shown: shownDate(r, name), date: name.endsWith('_date'), quick: quickKind(table, name), ...(src ? { src: { owner: { [table]: r.id }, field: src }, marked: !!st.db?.src(r.id, src, couple) } : {}), ...extra,
     save: extra.save || ((old, neu) => act('set_field', { table, id: r.id, field: name, old, new: neu })),
     after: extra.after || (() => show()),
   });
@@ -369,9 +388,12 @@ const sortIndex = (how) => new Promise((done) => {
 const openIndex = async () => { await pending; const p = await pickPerson('Personenindex', 'Gehe zu Familienseite'); if (p) await familyOf(p); };
 
 const TABPIC = { Fakten: 'fakten', Adresse: 'adresse', Medizinisch: 'medizin', Notizen: 'notizen' };
+const TABNAME = { Medizinisch: 'Mediz. Info', Abstammung: 'Abst.' };
+/** Seite „Mehr zu“ wie im alten Programm: gelbe Karte, Knöpfe untereinander am rechten Rand. */
+const mehrSeite = (titel, tabs, tab, open) => { dialog(titel, [h('div', { className: 'seite' }, tabs[tab]()), h('div', { className: 'tabs', role: 'tablist' }, Object.keys(tabs).map((t) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(t === tab), onclick: guard(() => open(t)) }, TABPIC[t] && pict(TABPIC[t], 41, 25), TABNAME[t] || t)))], [btn('Schließen', () => $('#dlg').close(), true)], guard(async () => { await pending; await show(); })).className = 'mehr'; };
 /** Notizen einer Person oder Ehe; jede hat einen Knopf zum Löschen. */
 const notes = (list, owner, again) => [list.map((n) => h('div', { className: 'notiz' }, rowField('note', n, 'text', 'Notiz', { area: true, after: again, src: { owner, field: 'note' }, marked: !!st.db?.src(Object.values(owner)[0], 'note', 'couple' in owner) }), btn('Löschen', async () => { if (!(await confirmBox('Notiz löschen', 'Diese Notiz löschen? Über den Verlauf lässt sich das zurücknehmen.', 'Löschen'))) return again(); if (await needUser()) await act('delete_note', { id: n.id }); return again(); }))),
-  field({ label: 'Neue Notiz', value: '', area: true, placeholder: 'Neue Notiz', save: (_, text) => act('add_note', { owner, text }), after: again })];
+  !list.length && field({ label: 'Neue Notiz', value: '', area: true, placeholder: 'Neue Notiz', save: (_, text) => act('add_note', { owner, text }), after: again })];
 async function more(id, tab = 'Fakten') {
   await pending;
   const p = await call('person', { id });
@@ -387,19 +409,19 @@ async function more(id, tab = 'Fakten') {
   const tabs = {
     Fakten: () => [h('div', { className: 'ev' }, h('span'), h('span', {}, 'Datum (freiwillig)'), h('span', {}, 'Bemerkung/Ort'), st.status.labels.map((l, i) => {
       const e = p.events.find((x) => x.slot === i + 1) || {};
-      const one = (k, t) => field({ label: `${l} ${t}`, value: e[k] || '', shown: k === 'date' && e.date ? shownDate(e, 'date') : undefined, quick: k === 'text' ? 'fakten' : undefined, src: { owner: { person: id }, field: `event${i + 1}` }, marked: !!st.db.src(id, `event${i + 1}`), save: (old, neu) => act('set_event', { person: id, slot: i + 1, field: k, old, new: neu }), after: again });
+      const one = (k, t) => field({ label: `${l} ${t}`, value: e[k] || '', shown: k === 'date' && e.date ? shownDate(e, 'date') : undefined, date: k === 'date', quick: k === 'text' ? `fakt${i + 1}` : undefined, src: { owner: { person: id }, field: `event${i + 1}` }, marked: !!st.db.src(id, `event${i + 1}`), save: (old, neu) => act('set_event', { person: id, slot: i + 1, field: k, old, new: neu }), after: again });
       return [field({ label: `Bezeichnung Zeile ${i + 1}`, value: l, save: (old, neu) => act('set_field', { table: 'event_label', id: i + 1, field: 'label', old, new: neu }), after: async () => { await refreshStatus(); await again(); } }), one('date', 'Datum'), one('text', 'Bemerkung')];
-    })), h('div', { className: 'form', style: 'margin-top:14px' }, f('occupation', 'Beruf'))],
+    })), (p.occupation || st.db.src(id, 'occupation')) && h('div', { className: 'form', style: 'margin-top:14px' }, f('occupation', 'Beruf'))],
     Adresse: () => h('div', { className: 'form' }, f('street1', '1. Straßenangabe'), f('street2', '2. Straßenangabe'), f('city', 'Ort'), f('region', 'BL/Kanton/Provinz'), f('postcode', 'Postleitzahl'), f('country', 'Land'), f('phone', 'Telefon')),
     Medizinisch: () => h('div', { className: 'form' }, mass('height_cm', 'Größe (cm)'), mass('weight_g', 'Gewicht (kg)'), f('cause_of_death', 'Todesursache'), f('medical', 'Medizinische Informationen', { area: true })),
     Abstammung: () => {
       const flag = (table, r, k, t) => check(t, !!r[k], async (on) => { if (await needUser()) await act('set_field', { table, id: r.id, field: k, old: String(r[k]), new: on ? '1' : '0' }); await again(); });
       const rel = (l, k, i) => { const el = rowField('child', l, `${k}_relation`, `Beziehung ${k} ${i}`, { id: `r_${k}${i}`, after: again, options: ['', ...st.status.relations] }); return [h('label', { htmlFor: el.id }, `Beziehung zu ${l[k] || (k === 'father' ? 'Vater' : 'Mutter')}:`), el, h('span'), flag('child', l, `hide_${k}`, 'Diese Beziehung nicht in Tafeln und Verwandtschaftsliste angeben')]; };
-      return [h('div', { className: 'form' }, f('title', 'Titel (Prof., Dr., Pfarrer usw.)'), f('alias', 'Spitzname (Genannt)'), f('reference_no', 'Referenznummer'), f('sex', 'Geschlecht', { options: ['M', 'W', ''] }), h('span'), flag('person', p, 'no_calendar', 'Nicht in Kalendern angeben'), p.parent_links.map((l, i) => ['father', 'mother'].map((k) => rel(l, k, i)))), h('div', { className: 'row', style: 'margin-top:14px' }, btn('Andere Eltern...', () => { $('#dlg').close(); return otherParents(id); }), btn('Andere Ehepartner...', () => { $('#dlg').close(); return otherSpouses(id); }))];
+      return [h('div', { className: 'form' }, f('title', 'Titel (Prof., Dr., Dipl.-Ing., Pfarrer usw.)'), f('alias', 'Spitzname/Pseudonym (Genannt)'), f('reference_no', 'Referenznummer'), f('sex', 'Geschlecht', { options: ['M', 'W', ''] }), h('span'), flag('person', p, 'no_calendar', 'Nicht in Kalendern angeben'), p.parent_links.map((l, i) => ['father', 'mother'].map((k) => rel(l, k, i)))), h('div', { className: 'row', style: 'margin-top:14px' }, btn('Andere Eltern...', () => { $('#dlg').close(); return otherParents(id); }), btn('Andere Ehepartner...', () => { $('#dlg').close(); return otherSpouses(id); }))];
     },
     Notizen: () => notes(p.notes, { person: id }, again),
   };
-  dialog(`Mehr zu ${p.name}`, [h('div', { className: 'tabs', role: 'tablist' }, Object.keys(tabs).map((t) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(t === tab), onclick: guard(() => more(id, t)) }, TABPIC[t] && pict(TABPIC[t], 41, 25), t))), tabs[tab]()], [btn('Schließen', () => $('#dlg').close(), true)], guard(async () => { await pending; await show(); }));
+  mehrSeite(`Mehr zu ${p.name}`, tabs, tab, (t) => more(id, t));
 }
 async function moreCouple(c, tab = 'Fakten') {
   await pending;
@@ -408,10 +430,10 @@ async function moreCouple(c, tab = 'Fakten') {
   st.reopen = again;
   const x = (name, label, extra) => { const el = rowField('couple', f, name, label, { id: `c_${name}`, after: again, ...extra }); return [h('label', { htmlFor: el.id }, `${label}:`), el]; };
   const tabs = {
-    Fakten: () => h('div', { className: 'form' }, x('start_status', 'Anfangsstatus', { options: st.status.statuses }), x('end_status', 'Endstatus', { options: ['', ...st.status.end_statuses] }), x('end_date', 'Datum des Endes'), x('end_place', 'Ort des Endes'), x('other_date', `${w.other}: Datum`), x('other_place', `${w.other}: Bemerkung/Ort`)),
+    Fakten: () => h('div', { className: 'form' }, x('start_status', 'Anfangsstatus', { options: st.status.statuses }), x('end_status', 'Endstatus', { options: ['', ...st.status.end_statuses] }), x('end_date', 'Datum des Endes'), x('end_place', 'Ort des Endes'), x('other_date', `${w.other}: Datum`), x('other_place', `${w.other}: Bemerkung/Ort`), x('reference_no', 'Referenznummer')),
     Notizen: () => notes(f.notes, { couple: f.id }, again),
   };
-  dialog(`Mehr zur ${w.marriage}`, [h('div', { className: 'tabs', role: 'tablist' }, Object.keys(tabs).map((t) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(t === tab), onclick: guard(() => moreCouple(f, t)) }, pict(TABPIC[t], 41, 25), t))), tabs[tab]()], [btn('Schließen', () => $('#dlg').close(), true)], guard(async () => { await pending; await show(); }));
+  mehrSeite(`Mehr zur ${w.marriage}`, tabs, tab, (t) => moreCouple(f, t));
 }
 async function runPlugin(id, m) {
   const o = await call('run_plugin', { id });
@@ -434,12 +456,23 @@ async function deletePerson() {
   await fixPlace();
   await go('family');
 }
+/** Kind anfügen wie im alten Programm: mit Rückfrage, auf Wunsch samt Geschwistern, und mit der Beziehung, wenn es schon Eltern hat. */
+async function attachChild(f, id) {
+  const db = await data(), name = db.name(db.p.get(id)), { couple, father, mother } = db.parents(id, true);
+  const sibs = couple ? db.children(couple).filter((k) => k !== id && !f.children.some((c) => c.id === k)) : [];
+  const o = { siblings: false, father_relation: 'Stief', mother_relation: 'Stief' }, rel = st.status.relations.map((r) => [r, r]);
+  const more = [
+    sibs.length ? check(`Auch die Geschwister anfügen: ${sibs.map((k) => db.name(db.p.get(k))).join(', ')}`, false, (v) => { o.siblings = v; }) : null,
+    father || mother ? h('fieldset', {}, h('legend', {}, 'Beziehung bestimmen'), select(`Beziehung zu ${f.partner1?.name || 'Vater'}:`, rel, 'Stief', (v) => { o.father_relation = v; }), select(`Beziehung zu ${f.partner2?.name || 'Mutter'}:`, rel, 'Stief', (v) => { o.mother_relation = v; })) : null];
+  if (!(await confirmBox('Kind anfügen', `Möchten Sie ${name} wirklich als Kind auf dieser Familienseite anfügen?`, 'Anfügen', more))) return;
+  await act('attach_child', { couple: f.id, person: id, siblings: o.siblings, ...(father || mother ? { father_relation: o.father_relation, mother_relation: o.mother_relation } : {}) });
+}
 async function childAction(what) {
   await pending;
   if (st.couple === null) throw 'Bitte zuerst eine Familienseite öffnen.';
   const f = await call('family', { id: st.couple });
   if (!(await needUser())) return undefined;
-  if (what === 'attach') { const p = await pickPerson('Kind anfügen', 'OK', (r) => ![f.partner1?.id, f.partner2?.id, ...f.children.map((k) => k.id)].includes(r.id)); if (p) await act('attach_child', { couple: f.id, person: p.id }); return go('family'); }
+  if (what === 'attach') { const p = await pickPerson('Kind anfügen', 'OK', (r) => ![f.partner1?.id, f.partner2?.id, ...f.children.map((k) => k.id)].includes(r.id)); if (p) await attachChild(f, p.id); return go('family'); }
   if (what === 'sort') { await act('sort_children', { couple: f.id }); await go('family'); toast('Die Kinder stehen jetzt in der Reihenfolge ihrer Geburt.', true); return undefined; }
   const i = f.children.findIndex((k) => k.id === st.person), c = f.children[i];
   if (what === 'add') {
@@ -463,11 +496,13 @@ async function partnerAction(what) {
   if (what === 'attach') {
     if (f.partner1 && f.partner2) throw 'Auf dieser Familienseite stehen schon zwei Ehepartner. Einen weiteren gibt es über „Andere Ehepartner“.';
     const p = await pickPerson('Ehepartner anfügen', 'OK', (r) => ![f.partner1?.id, f.partner2?.id, ...f.children.map((k) => k.id)].includes(r.id));
+    const one = f.partner1 || f.partner2;
+    if (p && one && !(await confirmBox('Ehepartner anfügen', `Möchten Sie ${p.name} wirklich zum Ehepartner von ${one.name} machen?`, 'Anfügen'))) return;
     if (p) await act('attach_partner', { couple: f.id, first: !f.partner1, person: p.id });
   } else {
     const p = [f.partner1, f.partner2].find((x) => x?.id === st.person);
     if (!p) throw 'Bitte zuerst in das Feld des Ehepartners klicken, der abgetrennt werden soll.';
-    if (!(await confirmBox('Ehepartner abtrennen', `${p.name} von dieser Familie trennen? Die Person selbst bleibt erhalten.`, 'Abtrennen'))) return;
+    if (!(await confirmBox('Ehepartner abtrennen', `${p.name} von dieser Familie trennen? Die Person selbst bleibt erhalten.${f.children.length ? ` Die Kinder auf dieser Seite haben ${p.name} dann nicht mehr als Elternteil.` : ''}`, 'Abtrennen'))) return;
     await act('detach_partner', { couple: f.id, person: p.id });
   }
   await fixPlace();

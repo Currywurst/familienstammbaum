@@ -347,7 +347,45 @@ impl Store {
     }
 
     pub fn attach_child(&mut self, user: &str, couple: i64, person: i64) -> Result<()> {
-        self.edit(user, "Kind angefügt", |tx| attach(tx, couple, person))
+        self.attach_child_as(user, couple, person, false, None)
+    }
+
+    /// Wie im alten Programm: auf Wunsch samt Geschwistern (Kinder der bevorzugten Eltern) und mit
+    /// Angabe der Beziehung zu Vater und Mutter.
+    pub fn attach_child_as(
+        &mut self,
+        user: &str,
+        couple: i64,
+        person: i64,
+        siblings: bool,
+        relations: Option<(&str, &str)>,
+    ) -> Result<()> {
+        self.edit(user, "Kind angefügt", |tx| {
+            let mut all = vec![person];
+            if siblings {
+                all.extend(ids(
+                    tx,
+                    "SELECT o.person_id FROM child me JOIN child o ON o.couple_id = me.couple_id \
+                     WHERE me.person_id = ?1 AND me.preferred = 1 AND o.person_id <> ?1 ORDER BY o.position, o.id",
+                    person,
+                )?);
+            }
+            let there = ids(tx, CHILDREN_OF, couple)?;
+            for p in all {
+                if p != person && there.contains(&p) {
+                    continue;
+                }
+                attach(tx, couple, p)?;
+                if let Some((father, mother)) = relations {
+                    tx.execute(
+                        "UPDATE child SET father_relation = ?, mother_relation = ? \
+                         WHERE couple_id = ? AND person_id = ?",
+                        params![father, mother, couple, p],
+                    )?;
+                }
+            }
+            Ok(())
+        })
     }
 
     pub fn detach_child(&mut self, user: &str, couple: i64, person: i64) -> Result<()> {

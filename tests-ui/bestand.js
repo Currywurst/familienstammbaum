@@ -10,7 +10,7 @@ function klein(persons, couples = [], more = {}) {
   });
   let k = 0;
   const child = couples.flatMap(([id, , , , kids = []]) => kids.map((x, i) => ({ id: ++k, couple_id: id, person_id: x.id || x, position: i, preferred: 1, father_relation: '', mother_relation: '', hide_father: 0, hide_mother: 0, ...(x.id ? { ...x, id: k } : {}) })));
-  const couple = couples.map(([id, partner1, partner2, start_date = '', , end_status = '']) => ({ id, partner1, partner2, start_date, start_place: '', start_status: '', end_date: '', end_place: '', end_status, other_date: '', other_place: '' }));
+  const couple = couples.map(([id, partner1, partner2, start_date = '', , end_status = '']) => ({ id, partner1, partner2, start_date, start_place: '', start_status: '', end_date: '', end_place: '', end_status, other_date: '', other_place: '', reference_no: '' }));
   const b = new d.Bestand({ person, couple, child, event: [], note: [], media: [], source: [], ignored: [], ...more }, ['Taufe']);
   b.today = '2026-06-15';
   return b;

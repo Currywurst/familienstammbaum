@@ -14,10 +14,11 @@ test('Zeiträume und „Nicht bekannt“: Rechnen, Suchen, Sortieren', () => {
   assert.deepEqual(d.range('1700/1799'), [d.dayNo(1700, 1, 1), d.dayNo(1800, 1, 1) - 1]);
   assert.deepEqual(d.range('?6a407074'), d.range('1700/1799'));
   assert.equal(d.range('?00003c02'), null);
+  for (const [raw, iso] of [['?073a0628', '<1850-03-05'], ['?073d0001', '~1853'], ['?07450e01', '~1861-07'], ['?073b0863', '>1851-04-12']]) assert.deepEqual(d.range(raw), d.range(iso));
   assert.equal(d.yearOf('?6a407074'), 1700);
   assert.equal(d.isoOf('1700-1799'), '1700/1799');
   assert.equal(d.isoOf('1799-1700'), null);
-  assert.equal(d.age('1700/1799', '1820'), 'ca. 120');
+  assert.equal(d.age('1700/1799', '1820'), '120 (ca.)');
   const hit = (q, ...v) => v.map((x) => d.matcher(q, true)([x]));
   assert.deepEqual(hit('< 1800', '1700/1799', '?6a407074', '1790/1810', '?'), [true, true, false, false]);
   assert.deepEqual(hit('Nicht bekannt', '?', '?00003c02', '?6a407074', '1900'), [true, true, false, false]);
@@ -105,7 +106,8 @@ test('Suche versteht die Angaben des alten Programms', () => {
   assert.deepEqual(f('muller', 'name'), [1, 2]);
   assert.deepEqual(f('strauss, udo', 'name'), [3]);
   assert.deepEqual(f('weiblich', 'sex'), [2, 4, 7]);
-  assert.deepEqual(f('>35', 'age'), [1, 3, 4, 7].filter((i) => i !== 7).filter((i) => Number(b.get(b.p.get(i), 'age')[0]?.text.replace('ca. ', '')) > 35));
+  // Auch ungenaue Alter („37 (ca.)“) zählen mit; Person 7 gilt nicht mehr als lebend.
+  assert.deepEqual(f('>35', 'age'), [1, 2, 3, 4]);
   for (const q of ['', '32.1.1900', 'Quark 1900', '..1900x']) assert.throws(() => f(q));
 });
 test('Datum: Anzeige, Spanne, Alter', () => {
@@ -115,8 +117,10 @@ test('Datum: Anzeige, Spanne, Alter', () => {
   assert.deepEqual(['1732-02-22', '1732-03-25', '1760-01-01', '1700-01-05'].map((x) => d.dateText(x, { double_year: '1752' })), ['22. Februar 1731/32', '25. März 1732', '1. Januar 1760', '5. Januar 1699/00']);
   assert.equal(d.age('1940-02-29', '1941-02-28'), '0');
   assert.equal(d.age('1940-02-29', '1941-03-01'), '1');
-  assert.equal(d.age('1940', '1990-01-01'), 'ca. 50');
-  assert.equal(d.age('', '1990'), '');
+  assert.deepEqual([d.age('1940', '1990-01-01'), d.age('1862-02-23', '1888'), d.age('', '1990'), d.age('1940', '')], ['50 (ca.)', '25 (ca.)', '?', '']);
+  const k = db([[1, 'A B', 'M', '1900-05-01'], [2, 'C B', 'M', '1930-05-01'], [3, 'D B', 'M']], [[1, 1, null, '1920-05-01', [2]], [2, 1, null, '1925-05-01', [3]]]), w = (f) => k.get(k.p.get(1), f)[0]?.text;
+  // Beim undatierten Kind bleibt offen, welches das erste war.
+  assert.deepEqual([w('age_marriage'), w('age_first'), w('age_last')], ['20', undefined, '30']);
   assert.equal(d.range('1900-02')[1] - d.range('1900-02')[0], 27);
 });
 test('Namen, Anrede, Anschrift und Sortierung', () => {
@@ -127,6 +131,9 @@ test('Namen, Anrede, Anschrift und Sortierung', () => {
   assert.equal(n(1, { nick: true, upper: true }), 'Johann Karl BECKER (Hans)');
   assert.equal(b.salutation(b.p.get(3)), '');
   assert.deepEqual([b.home(b.p.get(3)).lines, b.home(b.p.get(3)).from.id], [['89073 Ulm'], 1]);
+  // Ohne eigene Anschrift gilt erst die des Ehepartners, dann die der Mutter, dann die des Vaters.
+  const h = (end, mutter) => { const x = db([[1, 'A B', 'M', '', '', { city: 'Ulm' }], [2, 'C B', 'W', '', '', { city: mutter }], [3, 'D B', 'M'], [4, 'E F', 'W', '', '', { city: 'Rom' }]], [[1, 1, 2, '', [3]], [2, 3, 4, '', [], end]]); return x.get(x.p.get(3), 'city')[0].text; };
+  assert.deepEqual([h('', 'Bonn'), h('Scheidung', 'Bonn'), h('Scheidung', '')], ['Rom', 'Bonn', 'Ulm']);
   assert.deepEqual([b.sort([1, 2, 3], 'az'), b.sort([1, 2, 3], 'young'), b.sort([3, 1], 'keine')], [[3, 1, 2], [3, 1, 2], [3, 1]]);
 });
 test('Größe und Gewicht: falsches Feld des alten Programms, Anzeige, Eingabe', () => {

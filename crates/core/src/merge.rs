@@ -53,7 +53,7 @@ const PERSON_FIELDS: [&str; 21] = [
     "country",
     "phone",
 ];
-const COUPLE_FIELDS: [(&str, &str); 8] = [
+const COUPLE_FIELDS: [(&str, &str); 9] = [
     ("start_date", "Heiratsdatum"),
     ("start_place", "Heiratsort"),
     ("start_status", "Anfangsstatus"),
@@ -62,6 +62,7 @@ const COUPLE_FIELDS: [(&str, &str); 8] = [
     ("end_status", "Endstatus"),
     ("other_date", "Weiteres Datum"),
     ("other_place", "Weiterer Ort"),
+    ("reference_no", "Referenznummer der Heirat"),
 ];
 
 impl Store {

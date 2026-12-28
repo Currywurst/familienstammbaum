@@ -112,6 +112,7 @@ fn rich() -> Fx {
     f.s.add_note(U, k.clara, &format!("Absatz eins\n\n{}", "langer Text mit ß und Leerzeichen ".repeat(30))).unwrap();
     f.s.set_source(U, Owner::Person(k.clara), "birth", "", "Kirchenbuch\nSeite 3").unwrap();
     f.s.set_source(U, Owner::Person(k.clara), "event1", "", "Taufbuch").unwrap();
+    f.s.set_source(U, Owner::Person(k.clara), "cause", "", "Totenschein").unwrap();
     f.s.add_media(U, Owner::Person(k.clara), "Porträt", "iVBORw0KGgo=").unwrap();
     f.s.add_media(U, Owner::Couple(k.couple), "Hochzeit", "R0lGODlh").unwrap();
     for (c, v) in [
@@ -121,6 +122,7 @@ fn rich() -> Fx {
         ("end_status", "Trennung"),
         ("other_date", "1919"),
         ("other_place", "Verlobung"),
+        ("reference_no", "E 12"),
     ] {
         f.s.set_field(U, "couple", k.couple, c, "", v).unwrap();
     }

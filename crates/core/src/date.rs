@@ -26,6 +26,9 @@ pub fn from_legacy(d: LegacyDate) -> String {
     match d {
         LegacyDate::None => String::new(),
         LegacyDate::Known { year, month, day } => encode("", year.into(), month.into(), day.into()),
+        LegacyDate::Rough { sign, year, month, day } => {
+            encode(sign.encode_utf8(&mut [0; 4]), year.into(), month.into(), day.into())
+        }
         LegacyDate::Unknown => "?".into(),
         LegacyDate::Span { from, to } => format!("{from:04}/{to:04}"),
         LegacyDate::Unclear(v) => format!("?{v:08x}"),

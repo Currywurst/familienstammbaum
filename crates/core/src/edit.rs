@@ -193,7 +193,8 @@ impl Store {
 
     /// Quelle zu einem Feld; leerer Text entfernt sie.
     pub fn set_source(&mut self, user: &str, owner: Owner, field: &str, old: &str, new: &str) -> Result<()> {
-        let known = ["name", "birth", "death", "start", "end", "other", "occupation", "address", "medical", "note"];
+        let known =
+            ["name", "birth", "death", "start", "end", "other", "occupation", "cause", "address", "medical", "note"];
         let event =
             field.strip_prefix("event").and_then(|n| n.parse::<u8>().ok()).is_some_and(|n| (1..=13).contains(&n));
         if !known.contains(&field) && !event {
@@ -303,7 +304,7 @@ impl Store {
             let empty = tx
                 .prepare(
                     "SELECT 1 FROM couple c WHERE id = ? AND start_date || start_place || end_date || end_place || \
-                     end_status || other_date || other_place = '' \
+                     end_status || other_date || other_place || reference_no = '' \
                      AND NOT EXISTS (SELECT 1 FROM child WHERE couple_id = c.id) \
                      AND NOT EXISTS (SELECT 1 FROM note WHERE couple_id = c.id) \
                      AND NOT EXISTS (SELECT 1 FROM media WHERE couple_id = c.id) \

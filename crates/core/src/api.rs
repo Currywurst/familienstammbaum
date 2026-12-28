@@ -105,6 +105,10 @@ enum Cmd {
         user: String,
         couple: i64,
         person: i64,
+        #[serde(default)]
+        siblings: bool,
+        father_relation: Option<String>,
+        mother_relation: Option<String>,
     },
     DetachChild {
         user: String,
@@ -291,8 +295,10 @@ impl App {
     }
 
     pub fn open(&mut self, path: &Path) -> Result<()> {
-        let s = Store::open(path)?;
+        let mut s = Store::open(path)?;
         backup::create(&s, "Öffnen")?;
+        crate::import::move_titles(&mut s)?;
+        crate::import::catch_up(&mut s)?;
         self.replace(s)
     }
 
@@ -387,7 +393,10 @@ impl App {
             Cmd::FillPartner { user, couple, first, name } => js(s.fill_partner(&user, couple, first, &name)?),
             Cmd::AddChild { user, couple, name, sex } => js(s.add_child(&user, couple, &name, &sex)?),
             Cmd::AddParents { user, child } => js(s.add_parents(&user, child)?),
-            Cmd::AttachChild { user, couple, person } => js(s.attach_child(&user, couple, person)?),
+            Cmd::AttachChild { user, couple, person, siblings, father_relation, mother_relation } => {
+                let relations = father_relation.as_deref().zip(mother_relation.as_deref());
+                js(s.attach_child_as(&user, couple, person, siblings, relations)?)
+            }
             Cmd::DetachChild { user, couple, person } => js(s.detach_child(&user, couple, person)?),
             Cmd::MoveChild { user, couple, person, up } => js(s.move_child(&user, couple, person, up)?),
             Cmd::InsertChild { user, couple, name, sex, at } => js(s.insert_child(&user, couple, &name, &sex, at)?),

@@ -102,8 +102,13 @@ dialog>.b{padding:16px;overflow:auto;max-height:calc(92vh - 110px)}
 dialog>.f{padding:10px 16px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:14px}
 .tabs button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;padding:5px 12px 4px;font-size:14px}
-/* Gleiche Höhe auf allen Seiten, sonst springen die Reiter unter der Maus weg. */
-dialog>.b:has(>.tabs){min-height:min(300px,calc(92vh - 110px))}dialog>.b:has(>.tabs>:nth-child(5)){height:calc(92vh - 110px);max-height:620px}
+/* „Mehr zu“ füllt das Fenster wie im alten Programm; feste Höhe, sonst springen die Knöpfe weg. */
+dialog.mehr{width:min(1280px,96vw)}
+dialog.mehr>.b{height:calc(92vh - 110px);max-height:720px;padding:0;display:grid;grid-template-columns:minmax(0,1fr) auto;overflow:hidden}
+.seite{background:var(--karte);overflow:auto;padding:18px;border-right:1px solid #808080}
+.mehr .tabs{flex-direction:column;flex-wrap:nowrap;margin:0;padding:10px;overflow:auto}
+.seite .form>label{color:inherit}
+.seite .notiz{height:100%}.seite .notiz textarea,.seite>textarea{height:calc(100% - 44px);min-height:200px;resize:none}
 .tabs button{min-width:116px}
 .tabs button[aria-selected=true]{box-shadow:var(--ab);font-weight:700}
 .form{display:grid;grid-template-columns:230px minmax(0,1fr);gap:8px 12px;align-items:center}
@@ -191,3 +196,4 @@ input.quelle,textarea.quelle{background-image:linear-gradient(225deg,#800080 7px
 @media print{#find,#hinweis{display:none!important}}
 .b>.opt,.b>div>.opt{grid-template-columns:minmax(180px,1fr) minmax(0,1.2fr)}
 .hinweis{font-size:.9em}
+dialog#jahr{width:360px}

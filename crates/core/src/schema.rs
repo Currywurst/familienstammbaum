@@ -5,7 +5,7 @@ use crate::error::Result;
 use rusqlite::Connection;
 
 pub const APPLICATION_ID: i32 = 0x5354_4241; // "STBA"
-pub const VERSION: i32 = 3;
+pub const VERSION: i32 = 4;
 /// Ältester Aufbau, aus dem sich eine Datei umstellen lässt.
 pub const OLDEST: i32 = 2;
 
@@ -52,6 +52,7 @@ pub const TABLES: &[(&str, &[&str])] = &[
             "end_status",
             "other_date",
             "other_place",
+            "reference_no",
         ],
     ),
     (
@@ -128,7 +129,7 @@ CREATE TABLE couple (
   start_status TEXT NOT NULL DEFAULT '',
   end_date TEXT NOT NULL DEFAULT '', end_place TEXT NOT NULL DEFAULT '',
   end_status TEXT NOT NULL DEFAULT '', other_date TEXT NOT NULL DEFAULT '',
-  other_place TEXT NOT NULL DEFAULT '',
+  other_place TEXT NOT NULL DEFAULT '', reference_no TEXT NOT NULL DEFAULT '',
   CHECK (partner1 IS NOT partner2 OR partner1 IS NULL)
 ) STRICT;
 CREATE INDEX couple_p1 ON couple(partner1);

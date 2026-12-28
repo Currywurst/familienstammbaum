@@ -258,7 +258,6 @@ fn render(store: &Store, only: Option<&BTreeSet<i64>>, ansi: bool, folder: &str)
         if s(p, "name").contains('/') || join_name(given, family, suffix) != s(p, "name") {
             w.line(2, "_NAME", s(p, "name"));
         }
-        w.some(2, "NPFX", s(p, "title"));
         w.some(2, "NICK", s(p, "alias"));
         w.some(2, "SOUR", &src("name"));
         w.some(
@@ -277,6 +276,7 @@ fn render(store: &Store, only: Option<&BTreeSet<i64>>, ansi: bool, folder: &str)
                 w.line(1, "DEAT", "Y");
             }
             w.line(2, "CAUS", s(p, "cause_of_death"));
+            w.some(3, "SOUR", &src("cause"));
         }
         if !s(p, "occupation").is_empty() {
             w.line(1, "OCCU", s(p, "occupation"));
@@ -296,6 +296,7 @@ fn render(store: &Store, only: Option<&BTreeSet<i64>>, ansi: bool, folder: &str)
             w.some(2, "SOUR", &src("address"));
         }
         w.some(1, "PHON", s(p, "phone"));
+        w.some(1, "TITL", s(p, "title"));
         w.some(1, "REFN", s(p, "reference_no"));
         for (tag, col) in OWN {
             w.some(1, tag, s(p, col));
@@ -356,6 +357,7 @@ fn render(store: &Store, only: Option<&BTreeSet<i64>>, ansi: bool, folder: &str)
         }
         let other = &source(&by_couple, id, "other");
         w.event("EVEN", "Fakt zur Heirat", s(c, "other_date"), s(c, "other_place"), other);
+        w.some(1, "REFN", s(c, "reference_no"));
         attach(&mut w, &by_couple, id);
     }
     w.line(0, "TRLR", "");
@@ -831,6 +833,9 @@ impl Reader<'_> {
                     self.set("person", id, &format!("{field}_place"), k.get("PLAC"))?;
                     if field == "death" {
                         self.set("person", id, "cause_of_death", k.get("CAUS"))?;
+                        if let Some(cause) = k.kids.iter().find(|x| x.tag == "CAUS") {
+                            self.source(owner, "cause", cause)?;
+                        }
                         // „DEAT Y“ ohne Datum heißt: verstorben, Datum unbekannt.
                         if d.is_empty() && ["DATE", "PLAC", "CAUS", "SOUR"].iter().all(|t| k.get(t).is_empty()) {
                             self.set("person", id, "death_date", "?")?;
@@ -845,6 +850,7 @@ impl Reader<'_> {
                     self.leftovers(k, "Beruf", &[], &mut rest);
                 }
                 "REFN" if !again => self.set("person", id, "reference_no", &k.value)?,
+                "TITL" if !again => self.set("person", id, "title", &k.value)?,
                 "PHON" if !again => self.set("person", id, "phone", &k.value)?,
                 "ADDR" if !again => {
                     let mut lines = k.value.lines().map(str::trim).filter(|l| !l.is_empty());
@@ -917,6 +923,10 @@ impl Reader<'_> {
             let kind = k.get("TYPE").trim();
             let field = match k.tag.as_str() {
                 "HUSB" | "WIFE" | "CHAN" | "RIN" | "_UID" | "SUBM" | "NCHI" => continue,
+                "REFN" => {
+                    self.set("couple", id, "reference_no", &k.value)?;
+                    continue;
+                }
                 "_STAT" => {
                     status = START_STATUS.into_iter().find(|x| *x == k.value.trim()).unwrap_or("");
                     continue;

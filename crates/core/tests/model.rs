@@ -34,6 +34,22 @@ fn nobody_becomes_their_own_ancestor() {
 }
 
 #[test]
+fn siblings_are_attached_together_or_not_at_all() {
+    let mut f = Fx::new();
+    let k = f.family();
+    let step = f.s.add_partner(U, k.anton, "Neue Frau").unwrap();
+    f.s.attach_child_as(U, step, k.clara, true, Some(("Natürlich", "Stief"))).unwrap();
+    let of = |f: &Fx, c| f.s.family(c).unwrap()["children"].as_array().unwrap().len();
+    let all = of(&f, k.couple);
+    assert!(all > 1 && of(&f, step) == all);
+    // Ein Kind von Clara kann nicht Elternteil ihrer Geschwister und zugleich ihr eigenes werden.
+    let c2 = f.s.add_partner(U, k.dora, "Emil Schwieger").unwrap();
+    let digest = f.s.content_digest().unwrap();
+    refused(f.s.attach_child_as(U, c2, k.clara, true, None)); // Dora wäre ihr eigenes Kind
+    assert_eq!(f.s.content_digest().unwrap(), digest);
+}
+
+#[test]
 fn cycle_through_second_parents_is_refused() {
     let mut f = Fx::new();
     let k = f.family();

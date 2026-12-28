@@ -42,9 +42,11 @@ function findBar(open = true) {
 }
 async function findMedia() {
   const db = await data();
-  const q = await ask('Bild/Objekt suchen', 'Bildtitel, Kategorie oder Beschreibung enthält:');
+  const felder = { title: 'Bildtitel', category: 'Kategorie', date: 'Herkunftsdatum', kind: 'Typ', description: 'Beschreibung' };
+  const wo = h('select', { id: 'bildfeld' }, [['', 'Alle Textfelder'], ...Object.entries(felder)].map(([v, t]) => h('option', { value: v }, t)));
+  const q = await ask('Bild/Objekt suchen', 'nach:', '', [h('label', { htmlFor: 'bildfeld' }, 'Suchen:'), wo]);
   if (!q) return;
-  const hits = db.t.media.filter((m) => fold([m.title, m.category, m.kind, m.description].join(' ')).includes(fold(q)));
+  const hits = db.t.media.filter((m) => fold((wo.value ? [wo.value] : Object.keys(felder)).map((k) => (k === 'date' ? db.date(m.date) : m[k])).join(' ')).includes(fold(q)));
   if (!hits.length) throw 'Kein Bild/Objekt gefunden.';
   dialog('Gefundene Bilder/Objekte', h('div', { className: 'gruppe' }, hits.map((m) => btn(`${m.title || 'ohne Titel'}${m.category ? ` (${m.category})` : ''}: ${m.couple_id ? 'Heirat' : personName(db, m.person_id)}`, () => { close(); return album(m.couple_id ? { couple: m.couple_id } : { person: m.person_id }); }))), [btn('Schließen', close)]);
 }
@@ -227,7 +229,9 @@ async function otherParents(id) {
     return;
   }
   const text = (c) => `${personName(db, c.partner1)} und ${personName(db, c.partner2)}`;
-  const box = listBox(ls.map((l, i) => [l.couple_id, `${i === 0 ? '✓ ' : '   '}${text(db.c.get(l.couple_id))}`]));
+  // Art der Beziehung wie im alten Programm als Buchstabe, etwa (N) für „Natürlich“.
+  const art = (l) => { const c = db.c.get(l.couple_id), k = (i, r) => `${personName(db, i)}${i && r ? ` (${r[0]})` : ''}`; return `${k(c.partner1, l.father_relation)} und ${k(c.partner2, l.mother_relation)}`; };
+  const box = listBox(ls.map((l, i) => [l.couple_id, `${i === 0 ? '✓ ' : '   '}${art(l)}`]));
   box.value = ls[0].couple_id;
   const to = async (c) => { close(); st.couple = c; st.person = id; await go('family'); };
   box.addEventListener('dblclick', () => box.value && guard(to)(Number(box.value)));
@@ -293,29 +297,30 @@ async function mediaInfo(id = st.mediaId) {
   const again = () => mediaInfo(id);
   const f = (name, label, extra) => { const el = rowField('media', m, name, label, { id: `b_${name}`, after: again, ...extra }); return [h('label', { htmlFor: el.id }, `${label}:`), el]; };
   const flag = (k, t) => check(t, !!m[k], async (on) => { if (!(await needUser())) return again(); await (k.startsWith('for_') ? act('prefer_media', { id, purpose: k, on }) : act('set_field', { table: 'media', id, field: k, old: String(m[k]), new: on ? '1' : '0' })); return again(); });
-  dialog('Mehr zum Bild/Objekt', [h('div', { className: 'form' }, f('title', 'Bildtitel'), f('category', 'Kategorie', { quick: 'kategorie' }), f('date', 'Herkunftsdatum', { shown: db.date(m.date) }), f('kind', 'Typ', { options: ['', 'Foto', 'Dokument', 'Zeichnung', 'Karte', 'Wappen', 'Ton', 'Film', 'Sonstiges'] }), f('description', 'Beschreibung', { area: true })),
+  dialog('Mehr zum Bild/Objekt', [h('div', { className: 'form' }, f('title', 'Bildtitel'), f('category', 'Kategorie', { quick: 'kategorie' }), f('date', 'Herkunftsdatum', { shown: db.date(m.date), date: true }), f('kind', 'Typ', { options: ['', 'Bild', 'Foto-CD-Bild', 'Sound-Clip', 'Tabelle', 'Video-Clip', 'TV-Dokument', 'Anderes OLE-Objekt', 'Foto', 'Dokument', 'Zeichnung', 'Karte', 'Wappen'] }), f('description', 'Beschreibung', { area: true })),
     fs('Drucken', flag('in_print', 'In Sammelalbumausdruck angeben'), flag('for_tree1', 'Bevorzugtes Bild/Objekt 1 für Tafeln'), flag('for_tree2', 'Bevorzugtes Bild/Objekt 2 für Tafeln'), flag('for_tree3', 'Bevorzugtes Bild/Objekt 3 für Tafeln'), flag('for_label', 'Bevorzugtes Bild/Objekt für Etiketten/Karten'), flag('for_sheet', 'Bevorzugtes Bild/Objekt für Familienblätter')), fs('Sammelalbum abspielen', flag('in_show', 'Beim Abspielen angeben'))],
   [btn('OK', close, true), btn('Bild/Objekt löschen...', async () => { if (!(await confirmBox('Löschen', `„${m.title || 'ohne Titel'}“ aus dem Sammelalbum löschen? Über den Verlauf lässt sich das zurücknehmen.`, 'Löschen')) || !(await needUser())) return; await act('delete_media', { id }); await show(); })], guard(async () => { await pending; await show(); }));
 }
 function play(list, i = 0) {
   if (!list.length) throw 'In diesem Sammelalbum ist nichts zum Abspielen vorgesehen.';
-  let timer, run = false;
+  let timer, run = false, sek = Number(store.get('schau_sek')) || 5;
   const box = h('div', { className: 'schau' }), auto = btn('Automatisch', () => { run = !run; auto.textContent = run ? 'Anhalten' : 'Automatisch'; tick(); });
-  const tick = () => { clearTimeout(timer); if (run) timer = setTimeout(() => step(1), 5000); };
+  const tick = () => { clearTimeout(timer); if (run) timer = setTimeout(() => step(1), sek * 1000); };
   const draw = guard(async () => { const m = list[i], src = m.mime.startsWith('image/') ? await mediaUrl(m) : null; box.replaceChildren(src ? h('img', { src, alt: m.title }) : h('p', {}, 'Objekt ohne Vorschau'), h('div', {}, [m.title, m.date && dateText(m.date, st.status.settings)].filter(Boolean).join(', '))); });
   const step = (d) => { i = (i + d + list.length) % list.length; draw(); tick(); };
-  dialog('Sammelalbum abspielen', box, [btn('Zurück', () => step(-1)), auto, btn('Weiter', () => step(1), true), btn('Schließen', close)], () => clearTimeout(timer));
+  dialog('Sammelalbum abspielen', [box, h('div', { className: 'form', style: 'margin-top:10px' }, line('Zeit zwischen Bildern/Objekten (in Sekunden):', String(sek), (v) => { sek = whole(v, 1, 600, 'Zeit'); store.set('schau_sek', String(sek)); tick(); }))], [btn('Zurück', () => step(-1)), auto, btn('Weiter', () => step(1), true), btn('Schließen', close)], () => clearTimeout(timer));
   draw();
 }
 
 // ---- Quellen ----
-const SOURCE_NAMES = { name: 'Name', birth: 'Geburt', death: 'Tod', start: 'Heirat', end: 'Ende der Ehe', other: 'Fakt zur Heirat', occupation: 'Beruf', address: 'Adresse', medical: 'Medizinische Informationen', note: 'Notizen' };
+const SOURCE_NAMES = { name: 'Name', birth: 'Geburt', death: 'Tod', start: 'Heirat', end: 'Ende der Ehe', other: 'Fakt zur Heirat', occupation: 'Beruf', cause: 'Todesursache', address: 'Adresse', medical: 'Medizinische Informationen', note: 'Notizen' };
 /** Welche Quelle gehört zu einem Feld der Eingabemaske? */
 function sourceOf(table, name) {
   if (table === 'couple') return /^(start|end|other)_/.exec(name)?.[1];
   if (table !== 'person') return null;
   if (/^(street|city|region|postcode|country|phone)/.test(name)) return 'address';
-  if (/^(medical|cause|height|weight)/.test(name)) return 'medical';
+  if (name === 'cause_of_death') return 'cause';
+  if (/^(medical|height|weight)/.test(name)) return 'medical';
   return /^(birth|death)_/.exec(name)?.[1] || (['name', 'occupation'].includes(name) ? name : null);
 }
 async function sourceDialog() {
@@ -328,13 +333,15 @@ async function sourceDialog() {
   const area = h('textarea', { id: 'quelle', value: old, style: 'height:180px' });
   const back = $('#dlg').open && st.reopen;
   dialog(`Quelle: ${label}`, [h('label', { htmlFor: 'quelle' }, `Woher stammt die Angabe „${label}“ zu ${who}?`), area], [btn('OK', async () => { if (area.value !== old) { if (!(await needUser())) return; await act('set_source', { owner: s.owner, field: s.field, old, new: area.value }); } close(); await (back ? back() : show()); }, true), btn('Abbrechen', () => { close(); return back ? back() : undefined; })]);
+  quick(area, 'quellen');
   area.focus();
 }
 
 // ---- Schnellfelder ----
-const QUICK = { orte: 'Orte', adresse: 'Adresse', tod: 'Todesursache', fakten: 'Fakten 1–13', namen: 'Namen', kategorie: 'Kategorie (Sammelalbum)', beruf: 'Beruf' };
-const quickOn = () => ({ orte: true, adresse: true, tod: true, fakten: false, namen: false, kategorie: true, beruf: true, ...readJson('schnell', {}) });
-const quickKind = (table, name) => (/_place$/.test(name) ? 'orte' : /^(street|city|region|country)/.test(name) ? 'adresse' : { cause_of_death: 'tod', name: 'namen', category: 'kategorie', occupation: 'beruf' }[name]);
+const FACTS = Array.from({ length: 13 }, (_, i) => `fakt${i + 1}`);
+const QUICK = { adresse: 'Adreßfelder', orte: 'Geburts-, Todes- und Heiratsorte', tod: 'Todesursache', ...Object.fromEntries(FACTS.map((k, i) => [k, `Fakt ${i + 1} - Bemerkung/Ort`])), namen: 'Namensfelder', kategorie: 'Bild-/Objektkategorie', quellen: 'Quellen' };
+const quickOn = () => { const own = readJson('schnell', {}); return { orte: true, adresse: true, tod: true, ...Object.fromEntries(FACTS.map((k) => [k, !!own.fakten])), namen: false, kategorie: true, quellen: false, ...own }; };
+const quickKind = (table, name) => (/_place$/.test(name) ? 'orte' : /^(street|city|region|country)/.test(name) ? 'adresse' : { cause_of_death: 'tod', name: 'namen', category: 'kategorie' }[name]);
 /** Ergänzt beim Tippen aus den letzten 50 Einträgen; der ergänzte Teil ist markiert und verschwindet mit der nächsten Taste. */
 function quick(el, kind) {
   const key = `schnell_${kind}`;
@@ -363,8 +370,8 @@ const PREFS = {
   },
   fields() {
     const s = st.status.settings, labels = [...st.status.labels], o = Object.fromEntries(Object.keys(FIELD_NAMES).map((k) => [k, s[k] || '']));
-    const T2 = { husband: 'Ehemann:', wife: 'Ehefrau:', marriage: 'Heirat:', married: 'Verheiratet:', other: 'Fakt zur Heirat:', circa: 'Circa:', place: 'in:' };
-    dialog('Voreinstellungen: Feldnamen', h('div', { className: 'zwei gleich' }, h('div', { className: 'gruppe' }, labels.map((l, i) => line(`Fakt ${i + 1}:`, l, (v) => { labels[i] = v; }))), h('div', { className: 'gruppe' }, Object.entries(T2).map(([k, t]) => line(t, o[k] || FIELD_NAMES[k], (v) => { o[k] = v === FIELD_NAMES[k] ? '' : v; })))), [btn('OK', async () => { if (labels.some((l, i) => l !== st.status.labels[i])) { if (!(await needUser())) return; await act('set_labels', { labels }); } await saveSettings(o); }, true), cancel()]);
+    const T2 = { husband: 'Ehemann:', wife: 'Ehefrau:', marriage: 'Heirat:', married: 'Verheiratet:', other: 'Fakt zur Heirat:', circa: 'Ca.:', place: 'in:' };
+    dialog('Voreinstellungen: Feldnamen', h('div', { className: 'zwei gleich' }, h('div', { className: 'gruppe' }, labels.map((l, i) => line(`Fakt ${i + 1}:`, l, (v) => { labels[i] = v; }))), h('div', { className: 'gruppe' }, Object.entries(T2).map(([k, t]) => line(t, o[k] || FIELD_NAMES[k], (v) => { o[k] = v === FIELD_NAMES[k] ? '' : v; })))), [btn('Alles außer den Fakten auf Standard', () => saveSettings(Object.fromEntries(Object.keys(o).map((k) => [k, ''])))), btn('OK', async () => { if (labels.some((l, i) => l !== st.status.labels[i])) { if (!(await needUser())) return; await act('set_labels', { labels }); } await saveSettings(o); }, true), cancel()]);
   },
   dates() {
     const s = st.status.settings, o = { date_order: s.date_order || '', date_style: s.date_style || '', units: s.units || '', double_year: s.double_year || '' }, demo = h('b');

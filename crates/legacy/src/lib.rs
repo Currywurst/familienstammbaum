@@ -32,7 +32,7 @@ mod kind {
     pub const CAUSE: u8 = 0x35;
     pub const MEDICAL_TEXT: u8 = 0x37;
     pub const ADDRESS: u8 = 0x3b;
-    pub const ALBUM_REF: u8 = 0x42;
+    pub const PERSON_ALBUM: u8 = 0x42;
     pub const EVENTS_A: u8 = 0x49;
     pub const EVENTS_B: u8 = 0x4a;
     pub const MEDICAL: u8 = 0x4c;
@@ -40,11 +40,13 @@ mod kind {
     pub const UNION_PLACE: u8 = 0x59;
     pub const UNION_END_PLACE: u8 = 0x5a;
     pub const UNION_OTHER_PLACE: u8 = 0x5b;
+    pub const UNION_ALBUM: u8 = 0x62;
     pub const UNION_OTHER: u8 = 0x64;
     pub const CHILDREN: u8 = 0x65;
+    pub const ALBUM_TEXT: u8 = 0x68;
     pub const ALBUM: u8 = 0x72;
     pub const UNION: u8 = 0x73;
-    pub const OCCUPATION: u8 = 0xb3;
+    pub const TITLE: u8 = 0xb3;
 }
 
 #[derive(Debug)]
@@ -74,6 +76,8 @@ pub enum LegacyDate {
     None,
     /// Monat und Tag sind 0, wenn sie nicht angegeben waren.
     Known { year: u16, month: u8, day: u8 },
+    /// „vor“ (`<`), „ca.“ (`~`) oder „nach“ (`>`) einem Datum.
+    Rough { sign: char, year: u16, month: u8, day: u8 },
     /// Im alten Programm ausdrücklich „Nicht bekannt“.
     Unknown,
     /// Zeitraum in Jahren, im alten Programm „1700-1799“.
@@ -88,13 +92,17 @@ impl LegacyDate {
         let (from, to) = ((v >> 20) as u16, (low >> 4) as u16);
         if v == NO_DATE || v == 0 {
             Self::None
-        } else if low & 7 == 2
+        } else if low & 7 < 4
             && low & 0xe100 == 0
             && (1..=2200).contains(&year)
             && month <= 12
             && (month > 0 || day == 0)
         {
-            Self::Known { year, month, day }
+            // Bits 0 bis 2, im laufenden alten Programm abgelesen: 0 vor, 1 ca., 2 genau, 3 nach, 4 Zeitraum.
+            match low & 7 {
+                2 => Self::Known { year, month, day },
+                how => Self::Rough { sign: ['<', '~', ' ', '>'][how as usize], year, month, day },
+            }
         } else if v == UNKNOWN_DATE {
             Self::Unknown
         } else if v & 0x000f_000f == 4 && 0 < from && from < to && to <= 2200 {
@@ -142,7 +150,7 @@ pub struct Person {
     pub death: LegacyDate,
     pub death_place: String,
     pub address: Address,
-    pub occupation: String,
+    pub title: String,
     pub cause_of_death: String,
     pub medical: String,
     pub height_cm: Option<f32>,
@@ -179,6 +187,7 @@ pub struct Union {
     pub other_date: LegacyDate,
     pub end_place: String,
     pub other_place: String,
+    pub reference_no: String,
     /// Unteres Halbbyte Anfangsstatus ([`START_STATUS`]), oberes Endstatus ([`END_STATUS`]).
     pub status: u8,
 }
@@ -202,15 +211,60 @@ pub const RELATIONS: [&str; 7] =
 
 #[derive(Debug, Clone)]
 pub struct Note {
-    pub owner: Option<u32>,
+    pub owner: Option<Owner>,
     pub file: String,
     pub text: String,
 }
 
+/// Notizen und Bilder gehören einer Person oder einer Ehe. Die Nummern überschneiden sich.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Owner {
+    Person(u32),
+    Union(u32),
+}
+
+impl Owner {
+    pub fn person(self) -> Option<u32> {
+        if let Owner::Person(id) = self {
+            Some(id)
+        } else {
+            None
+        }
+    }
+    pub fn union(self) -> Option<u32> {
+        if let Owner::Union(id) = self {
+            Some(id)
+        } else {
+            None
+        }
+    }
+}
+
+/// Angaben zu einem Rahmen im Sammelalbum („Mehr zum Bild/Objekt“).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Frame {
+    pub title: String,
+    pub category: String,
+    pub description: String,
+    pub date: LegacyDate,
+    /// Leer bei „Unbekannt“.
+    pub kind: &'static str,
+    pub no_print: bool,
+    pub no_show: bool,
+    /// Bevorzugt für Tafeln 1 bis 3, Etiketten, Familienblätter.
+    pub preferred: [bool; 5],
+}
+
+/// Typen im alten Programm ab Kennzahl 2, in der Reihenfolge der Auswahlliste.
+pub const MEDIA_KINDS: [&str; 8] =
+    ["Foto-CD-Bild", "Bild", "Sound-Clip", "Tabelle", "Video-Clip", "TV-Dokument", "Anderes OLE-Objekt", ""];
+
+/// Ein Rahmen im Sammelalbum. Dasselbe Bild kann in mehreren stehen.
 #[derive(Debug, Clone)]
 pub struct Media {
     pub file: String,
-    pub owner: Option<u32>,
+    pub owner: Option<Owner>,
+    pub frame: Frame,
     /// Das im alten Programm sichtbare Bild als BMP.
     pub bitmap: Option<Vec<u8>>,
     /// Inhalt des eingebetteten Objekts, wie er in der Datei steht.
@@ -242,7 +296,33 @@ pub struct DocSettings {
     pub names: Option<Font>,
     pub headings: Option<Font>,
     pub titles: Option<Font>,
+    /// Nur Ahnen- und Nachkommentafel.
+    pub tree: Option<TreeStyle>,
 }
+
+/// Format, Stil und Optionen einer Tafel; Zahlen in der Reihenfolge der alten Dialoge.
+/// Jeder Wert im laufenden alten Programm einzeln umgeschaltet und verglichen.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TreeStyle {
+    /// Ahnentafel: Perfekt, Enger, Gedrängt. Nachkommentafel: Automatisch, Horizontal, Einspaltig.
+    pub layout: Option<u32>,
+    /// Abgetrennt, Überlappend, Angrenzend.
+    pub link: Option<u32>,
+    pub center: Option<bool>,
+    pub same_size: Option<bool>,
+    pub box_style: Option<u32>,
+    pub line_style: Option<u32>,
+    /// Farben als `0x00BBGGRR`, [`NO_COLOR`] = keine.
+    pub fill: Option<u32>,
+    pub shadow: Option<u32>,
+    pub line_color: Option<u32>,
+    pub background: Option<u32>,
+    pub headings: Option<bool>,
+    pub repeat: Option<bool>,
+    pub siblings: Option<bool>,
+    pub empty: Option<bool>,
+}
+pub const NO_COLOR: u32 = 0xff01_0203;
 
 #[derive(Debug, Default)]
 pub struct LegacyFile {
@@ -288,7 +368,7 @@ struct Reader {
     aux: Vec<u8>,
     reached: BTreeSet<u32>,
     findings: Vec<String>,
-    /// Personen mit unbekanntem Kennzeichen, zusammengeführte und solche mit geleertem Beruf,
+    /// Personen mit unbekanntem Kennzeichen, zusammengeführte und solche mit geleertem Titel,
     /// gesammelt für je eine Meldung.
     unknown: Vec<u32>,
     merged: Vec<u32>,
@@ -351,6 +431,62 @@ impl Reader {
     fn text(&mut self, start: u32, kind: u8, owner: u32, what: &str) -> String {
         first_part(&self.chain(start, kind, owner, what))
     }
+    /// Notizen und Albumrahmen in der Reihenfolge des alten Programms: Nummer des Objekts, Eigentümer, Angaben.
+    /// Bei Notizen fehlen die Angaben. Satz 0x42 (Person) oder 0x62 (Ehe) nennt die Notiz, die bevorzugten
+    /// Bilder (Familienblatt, Etikett, Tafel 1 bis 3) und ab Byte 36 die Rahmen.
+    fn objects(&mut self) -> Vec<(u64, Owner, Option<Frame>)> {
+        let is_ref = |r: &[u8]| matches!(r[59], kind::PERSON_ALBUM | kind::UNION_ALBUM);
+        let refs: Vec<u32> = (1..self.aux_count()).filter(|id| is_ref(self.rec(*id))).collect();
+        let more: BTreeSet<u32> = refs.iter().map(|id| u32_at(self.rec(*id), 0)).collect();
+        let mut out = Vec::new();
+        for start in refs.into_iter().filter(|id| !more.contains(id)) {
+            let (k, id) = (self.rec(start)[59], u32_at(self.rec(start), 60));
+            let (owner, what) = if k == kind::PERSON_ALBUM {
+                (Owner::Person(id), format!("Person {id}, Album"))
+            } else {
+                (Owner::Union(id), format!("Ehe {id}, Album"))
+            };
+            let raw = self.chain(start, k, id, &what);
+            let list: Vec<u32> = raw.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect();
+            let at = |i: usize| list.get(i).copied().unwrap_or(0);
+            if self.follow(at(0), kind::ALBUM, id, &what) {
+                out.push((object_number(self.rec(at(0))), owner, None));
+            }
+            let frames = list.get(9..).unwrap_or_default();
+            for frame in frames {
+                if self.follow(*frame, kind::ALBUM, id, &what) {
+                    let preferred = [3, 4, 5, 2, 1].map(|i| at(i) == *frame);
+                    let details = self.frame(*frame, preferred);
+                    out.push((object_number(self.rec(*frame)), owner, Some(details)));
+                }
+            }
+            for lost in list.iter().take(9).skip(1).filter(|u| **u != 0 && !frames.contains(u)) {
+                self.findings.push(format!("{what}: bevorzugtes Bild {lost} steht in keinem Rahmen"));
+            }
+        }
+        out
+    }
+    fn frame(&mut self, id: u32, preferred: [bool; 5]) -> Frame {
+        let r = self.rec(id).to_vec();
+        let (flags, what) = (u32_at(&r, 28), format!("Albumrahmen {id}"));
+        let text = utf16(&self.chain(u32_at(&r, 4), kind::ALBUM_TEXT, id, &what));
+        let mut parts = text.splitn(3, '\0').map(|t| t.trim_end_matches('\0').to_string());
+        let mut next = || parts.next().unwrap_or_default();
+        let kind = (flags & 0xff).checked_sub(2).and_then(|k| MEDIA_KINDS.get(k as usize)).copied();
+        if kind.is_none() || flags & 0xffcf_ff00 != 0 {
+            self.findings.push(format!("{what}: unbekanntes Kennzeichen {flags:#010x}"));
+        }
+        Frame {
+            title: next(),
+            category: next(),
+            description: next(),
+            date: self.date(u32_at(&r, 8), &what),
+            kind: kind.unwrap_or_default(),
+            no_print: flags & 0x10_0000 == 0,
+            no_show: flags & 0x20_0000 != 0,
+            preferred,
+        }
+    }
     fn font(&self, id: u32) -> Option<Font> {
         let r = (0 < id && id < self.aux_count()).then(|| self.rec(id)).filter(|r| r[59] == kind::SETTINGS)?;
         let (points, face) = (u32_at(r, 8), cp1252(&r[26..58]));
@@ -382,6 +518,10 @@ impl Reader {
         };
         let (title, footnote) = (text(0x4000, "Titel"), text(0xa800, "Fußnote"));
         let font = |k: u32| get(k).and_then(|id| self.font(id));
+        let tree = doc == "anc" || doc == "desc";
+        let below = |k: u32, max: u32| get(k).filter(|n| *n < max);
+        let flag = |k: u32| below(k, 2).map(|n| n == 1);
+        let color = |k: u32| get(k).filter(|c| *c <= 0x00ff_ffff || *c == NO_COLOR);
         Some(DocSettings {
             doc,
             title,
@@ -393,6 +533,22 @@ impl Reader {
             names: font(0x2801),
             headings: font(0x2ffc),
             titles: font(0x2fff),
+            tree: tree.then(|| TreeStyle {
+                layout: below(if doc == "anc" { 0x6800 } else { 0x1e800 }, 3),
+                link: below(0xe800, 3),
+                center: flag(0x4b800),
+                same_size: flag(0x4b000).map(|own| !own),
+                box_style: below(0x10000, 6),
+                line_style: below(0x6000, 3),
+                fill: color(0x5000),
+                shadow: color(0xb000),
+                line_color: color(0x10800),
+                background: color(0x11800),
+                headings: flag(0x7800),
+                repeat: flag(0x23000),
+                siblings: flag(0x8000).filter(|_| doc == "anc"),
+                empty: flag(0x8800),
+            }),
         })
     }
     fn date(&mut self, v: u32, what: &str) -> LegacyDate {
@@ -425,6 +581,16 @@ impl Reader {
                 Sex::Unknown
             }
         };
+        // 56 und 60 zeigen auf zwei Ehen; 72 nennt die Nummer der bevorzugten, 1 oder 2.
+        let preferred = match (w(56), w(60), w(72)) {
+            (_, 0, _) | (0, ..) => None,
+            (first, _, 1) => Some(first),
+            (_, second, 2) => Some(second),
+            (.., n) => {
+                self.findings.push(format!("{tag}: bevorzugte Ehe Nr. {n} nicht zuzuordnen"));
+                None
+            }
+        };
         let mut p = Person {
             id,
             name: name.trim().to_string(),
@@ -435,15 +601,14 @@ impl Reader {
             death: self.date(w(4), &format!("{tag}, Tod")),
             death_place: self.text(w(12), kind::DEATH_PLACE, id, &format!("{tag}, Sterbeort")),
             address: Address::default(),
-            occupation: String::new(),
+            title: String::new(),
             cause_of_death: String::new(),
             medical: String::new(),
             height_cm: None,
             weight_g: None,
             events: Vec::new(),
             parents: (w(52) != 0).then_some(w(52)),
-            // 56 zeigt auf die gewählte Ehe, 60 auf die nächste.
-            preferred: (w(56) != 0 && w(60) != 0).then_some(w(56)),
+            preferred,
             reference_no: String::new(),
             // Bit 1 steht für „in Kalendern angeben“.
             no_calendar: flags & 2 == 0,
@@ -510,10 +675,10 @@ impl Reader {
                 let rest = self.text(u32_at(&m, 0), kind::ALIAS, id, &format!("{tag}, Spitzname"));
                 p.alias = (inline + &rest).trim().to_string();
             }
-            let occ = self.chain(u32_at(&m, 50), kind::OCCUPATION, id, &format!("{tag}, Beruf"));
-            if occ.len() > 10 && occ[8] == 1 {
-                p.occupation = first_part(&occ[10..]).trim().to_string();
-            } else if !occ.is_empty() {
+            let title = self.chain(u32_at(&m, 50), kind::TITLE, id, &format!("{tag}, Titel"));
+            if title.len() > 10 && title[8] == 1 {
+                p.title = first_part(&title[10..]).trim().to_string();
+            } else if !title.is_empty() {
                 self.emptied.push(id);
             }
             // Weitere Elternpaare tragen ihre eigene Beziehungsangabe.
@@ -555,11 +720,12 @@ impl Reader {
         let mut children: Vec<u32> = (2..6).filter_map(|k| opt(w(k * 4))).collect();
         let more = self.chain(w(52), kind::CHILDREN, id, &format!("{tag}, weitere Kinder"));
         children.extend(more.as_chunks::<4>().0.iter().filter_map(|c| opt(u32::from_le_bytes(*c))));
-        let mut other_place = String::new();
+        let (mut other_place, mut reference_no) = (String::new(), String::new());
         let what = format!("{tag}, weiterer Ort");
         if self.follow(w(48), kind::UNION_OTHER, id, &what) {
-            let place = self.rec(w(48));
-            other_place = self.text(u32_at(place, OTHER_PLACE_AT), kind::UNION_OTHER_PLACE, id, &what);
+            let place = self.rec(w(48)).to_vec();
+            reference_no = first_part(&place[16..58]);
+            other_place = self.text(u32_at(&place, OTHER_PLACE_AT), kind::UNION_OTHER_PLACE, id, &what);
         }
         Union {
             id,
@@ -572,6 +738,7 @@ impl Reader {
             other_date: self.date(w(32), &format!("{tag}, weiteres Datum")),
             end_place: self.text(w(40), kind::UNION_END_PLACE, id, &format!("{tag}, Ort des Endes")),
             other_place,
+            reference_no,
             status: r[56],
         }
     }
@@ -619,22 +786,15 @@ pub fn read(bytes: &[u8]) -> Result<LegacyFile, LegacyError> {
     }
     check_links(&out, &mut rd.findings);
 
-    // Album: 0x72 verbindet die Nummer eines Objektstroms mit der Person.
-    let mut album: BTreeMap<u64, u32> = BTreeMap::new();
+    let objects = rd.objects();
     for id in 1..rd.aux_count() {
-        let r = rd.rec(id);
-        if r[59] == kind::ALBUM {
-            album.insert(u64::from(u16_at(r, 22)) << 32 | u64::from(u32_at(r, 24)), u32_at(r, 60));
-            rd.reached.insert(id);
-        } else if r[59] == kind::ALBUM_REF {
+        // Auch Sätze der Zwischenablage, die in keinem Album stehen.
+        if matches!(rd.rec(id)[59], kind::ALBUM | kind::PERSON_ALBUM | kind::UNION_ALBUM) {
             rd.reached.insert(id);
         }
     }
-    let paths: Vec<String> = file
-        .walk()
-        .filter(|e| e.is_stream() && !e.is_empty())
-        .map(|e| e.path().to_string_lossy().into_owned())
-        .collect();
+    let paths: Vec<String> =
+        file.walk().filter(|e| e.is_stream() && !e.is_empty()).map(|e| stream_path(e.path())).collect();
     if let Some(path) = paths.iter().find(|p| p.ends_with("COMMON.IGP")) {
         let mut raw = Vec::new();
         file.open_stream(path)?.read_to_end(&mut raw)?;
@@ -648,23 +808,36 @@ pub fn read(bytes: &[u8]) -> Result<LegacyFile, LegacyError> {
                 .push(format!("Personenauswahl für Ausdrucke: bei {differ} Personen widersprüchlich, bitte prüfen"));
         }
     }
-    let mut stored = BTreeSet::new();
+    let (mut stored, mut media) = (BTreeSet::new(), Vec::new());
     for path in paths.iter().filter(|p| p.contains(".FIN")) {
         let base = path.trim_start_matches('/').split('/').next().unwrap_or_default().to_string();
         let number = stream_number(&base);
-        let owner = number.and_then(|n| album.get(&n).copied());
         let note = path.matches('/').count() == 1;
         if !note && !path.ends_with("Ole10Native") {
             continue;
         }
         stored.extend(number);
-        if owner.is_none() {
+        let mut owners: Vec<_> = objects
+            .iter()
+            .enumerate()
+            .filter(|(_, (n, _, frame))| Some(*n) == number && frame.is_none() == note)
+            // Sätze gelöschter Personen können stehen geblieben sein.
+            .filter(|(_, (_, owner, _))| match owner {
+                Owner::Person(id) => out.persons.iter().any(|p| p.id == *id),
+                Owner::Union(id) => out.unions.iter().any(|u| u.id == *id),
+            })
+            .map(|(at, (_, owner, frame))| (at, Some(*owner), frame.clone().unwrap_or_default()))
+            .collect();
+        if owners.is_empty() {
             rd.findings.push(format!("{base}: gehört zu unbekannter Person, bitte zuordnen"));
+            owners.push((usize::MAX, None, Frame::default()));
         }
         let mut data = Vec::new();
         file.open_stream(path)?.read_to_end(&mut data)?;
         if note {
-            out.notes.push(Note { owner, file: base, text: utf16(&data).trim_matches('\0').to_string() });
+            let text = utf16(&data).trim_matches('\0').to_string();
+            let notes = owners.iter().map(|o| Note { owner: o.1, file: base.clone(), text: text.clone() });
+            out.notes.extend(notes);
             continue;
         }
         let mut shown = Vec::new();
@@ -672,17 +845,26 @@ pub fn read(bytes: &[u8]) -> Result<LegacyFile, LegacyError> {
         if paths.contains(&presentation) {
             file.open_stream(&presentation)?.read_to_end(&mut shown)?;
         }
-        out.media.push(Media { file: base, owner, bitmap: metafile_bitmap(&shown), data });
+        let bitmap = metafile_bitmap(&shown);
+        for (at, owner, frame) in owners {
+            media.push((at, Media { file: base.clone(), owner, frame, bitmap: bitmap.clone(), data: data.clone() }));
+        }
     }
-    for (n, owner) in &album {
+    media.sort_by_key(|m| m.0);
+    out.media = media.into_iter().map(|m| m.1).collect();
+    for (n, owner, _) in &objects {
         if !stored.contains(n) {
-            rd.findings.push(format!("Person {owner}: Albumeintrag {n} hat in der Datei keinen Inhalt mehr"));
+            let who = match owner {
+                Owner::Person(id) => format!("Person {id}"),
+                Owner::Union(id) => format!("Ehe {id}"),
+            };
+            rd.findings.push(format!("{who}: Albumeintrag {n} hat in der Datei keinen Inhalt mehr"));
         }
     }
     for (ids, what) in [
         (&rd.merged, "Im alten Programm aus zwei Einträgen verbunden („Kombinierte Personen“), nur zur Kenntnis"),
         (&rd.unknown, "Unbekanntes Kennzeichen im Satz „Medizinisches“"),
-        (&rd.emptied, "Beruf im alten Programm geleert, bitte prüfen"),
+        (&rd.emptied, "Titel im alten Programm geleert, bitte prüfen"),
     ] {
         if !ids.is_empty() {
             let list: Vec<_> = ids.iter().map(u32::to_string).collect();
@@ -701,8 +883,43 @@ pub fn read(bytes: &[u8]) -> Result<LegacyFile, LegacyError> {
         let f = format!("Satz {id} (Typ {:#04x}, Eigentümer {}) nicht zugeordnet", r[59], u32_at(r, 60));
         rd.findings.push(f);
     }
+    for id in 0..rd.aux_count() {
+        if let Some(f) = unread(id, rd.rec(id)) {
+            rd.findings.push(f);
+        }
+    }
     out.findings = rd.findings;
     Ok(out)
+}
+
+/// Meldet belegte Stellen eines bekannten Satzes, die der Einleser nicht auswertet. So geht keine Angabe
+/// still verloren, auch wenn ihre Bedeutung noch niemand kennt.
+fn unread(id: u32, r: &[u8]) -> Option<String> {
+    let unused: &[(usize, usize)] = match r[59] {
+        kind::UNION_OTHER => &[(4, 16), (58, 59)],
+        kind::MEDICAL => &[(0, 8), (12, 16), (20, 24), (57, 59)],
+        kind::UNION => &[(57, 59)],
+        kind::EVENTS_A => &[(56, 59)],
+        kind::EVENTS_B => &[(48, 59)],
+        _ => &[],
+    };
+    let at = unused.iter().flat_map(|(a, b)| *a..*b).find(|k| r[*k] != 0)?;
+    Some(format!("Satz {id} (Typ {:#04x}, Eigentümer {}): unbekannte Angabe an Stelle {at}", r[59], u32_at(r, 60)))
+}
+
+/// Pfad in der alten Datei, auf jedem System mit `/` getrennt. Windows trennt mit `\`; ohne Umsetzung
+/// gälten dort die Teile eines eingebetteten Bildes als Notizen.
+fn stream_path(path: &std::path::Path) -> String {
+    let names = path.components().filter_map(|c| match c {
+        std::path::Component::Normal(n) => Some(n.to_string_lossy()),
+        _ => None,
+    });
+    names.fold(String::new(), |all, n| all + "/" + &n)
+}
+
+/// Nummer des Objektstroms in einem Satz 0x72.
+fn object_number(r: &[u8]) -> u64 {
+    u64::from(u16_at(r, 22)) << 32 | u64::from(u32_at(r, 24))
 }
 
 /// `FB00000000000.FIN` → 13: Die Nummer steht ohne ihre führende 1 linksbündig
@@ -792,6 +1009,19 @@ mod tests {
         // Im laufenden alten Programm als „1700-1799“ abgelesen.
         assert_eq!(LegacyDate::decode(0x6a40_7074), LegacyDate::Span { from: 1700, to: 1799 });
         assert_eq!(LegacyDate::decode(0x74d0_76e4), LegacyDate::Span { from: 1869, to: 1902 });
+        let rough = |sign, year, month, day| LegacyDate::Rough { sign, year, month, day };
+        for (v, date) in [
+            (0x073a_0628, rough('<', 1850, 3, 5)),
+            (0x073b_0863, rough('>', 1851, 4, 12)),
+            (0x073c_0a31, rough('~', 1852, 5, 6)),
+            (0x073d_0001, rough('~', 1853, 0, 0)),
+            (0x073e_0000, rough('<', 1854, 0, 0)),
+            (0x073f_0003, rough('>', 1855, 0, 0)),
+            (0x0745_0e01, rough('~', 1861, 7, 0)),
+            (0x0747_1000, rough('<', 1863, 8, 0)),
+        ] {
+            assert_eq!(LegacyDate::decode(v), date);
+        }
         // Verkehrte Reihenfolge oder zusätzliche Bits: nicht raten.
         for v in [0x7070_6a44, 0x6a41_7074, 0x6a40_7075, 0x0000_7074] {
             assert_eq!(LegacyDate::decode(v), LegacyDate::Unclear(v));
@@ -834,6 +1064,92 @@ mod tests {
     }
 
     #[test]
+    fn unknown_bytes_are_reported() {
+        let mut r = [0u8; AUX];
+        r[59] = kind::UNION_OTHER;
+        r[0] = 9;
+        assert_eq!(unread(7, &r), None);
+        r[16] = 9;
+        assert_eq!(unread(7, &r), None, "Referenznummer");
+        r[12] = 1;
+        assert!(unread(7, &r).unwrap().contains("Stelle 12"));
+    }
+
+    #[test]
+    fn parts_of_a_picture_are_not_notes() {
+        let mut file = cfb::CompoundFile::create(Cursor::new(Vec::new())).unwrap();
+        let mut put = |path: &str, data: &[u8]| {
+            std::io::Write::write_all(&mut file.create_stream(path).unwrap(), data).unwrap();
+        };
+        put("/IND.DB", &[0; PERSON]);
+        put("/AUX.DB", &[0; AUX]);
+        put("/GENERAL.DB", &[0; 4096]);
+        put("/F700000000000.FIN", &"Gruß".encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>());
+        file.create_storage_all("/FB00000000000.FIN/Embedding 1").unwrap();
+        let mut put = |path: &str, data: &[u8]| {
+            std::io::Write::write_all(&mut file.create_stream(path).unwrap(), data).unwrap();
+        };
+        put("/FB00000000000.FIN/Contents", &[1, 2, 3, 4]);
+        put("/FB00000000000.FIN/Embedding 1/\u{1}CompObj", &[5, 6]);
+        put("/FB00000000000.FIN/Embedding 1/\u{1}Ole10Native", &[7, 8, 9]);
+        let old = read(&file.into_inner().into_inner()).unwrap();
+        assert_eq!(old.notes.iter().map(|n| (&*n.file, &*n.text)).collect::<Vec<_>>(), [("F700000000000.FIN", "Gruß")]);
+        assert_eq!(
+            old.media.iter().map(|m| (&*m.file, &*m.data)).collect::<Vec<_>>(),
+            [("FB00000000000.FIN", &[7, 8, 9][..])]
+        );
+    }
+
+    #[test]
+    fn reads_album_frames() {
+        let rec = |words: [u32; 13], k: u8, owner: u32| {
+            let mut r: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+            r.resize(AUX, 0);
+            r[59] = k;
+            r[60..].copy_from_slice(&owner.to_le_bytes());
+            r
+        };
+        let text: Vec<u8> = "Hof\0Reise\0Am Tor".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let mut words = aux(0, text.len() as u32, &text);
+        (words[59], words[60]) = (kind::ALBUM_TEXT, 3);
+        // Familienblatt und Etikett zeigen auf Satz 2, Tafel 1 auf Satz 3; Satz 3 steht vorn.
+        let aux = [
+            vec![0; AUX],
+            rec([0, 44, 5, 2, 2, 3, 0, 0, 0, 0, 0, 3, 2], kind::PERSON_ALBUM, 7),
+            rec([3, 0, 2, 0, 0, 1, 13, 0x10_0009, 0, 0, 0, 0, 0], kind::ALBUM, 7),
+            rec([2, 4, (1921 << 16) | 2, 0, 0, 1, 13, 0x20_0003, 0, 0, 0, 0, 0], kind::ALBUM, 7),
+            words,
+            rec([5, 0, 2, 0, 0, 2, 11, 0x10_0000, 0, 0, 0, 0, 0], kind::ALBUM, 7),
+            rec([0, 4, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], kind::UNION_ALBUM, 7),
+            rec([7, 0, 2, 0, 0, 2, 12, 0x11_0000, 0, 0, 0, 0, 0], kind::ALBUM, 7),
+        ]
+        .concat();
+        let mut rd = Reader {
+            ind: Vec::new(),
+            aux,
+            reached: BTreeSet::new(),
+            findings: Vec::new(),
+            unknown: Vec::new(),
+            merged: Vec::new(),
+            emptied: Vec::new(),
+        };
+        let first = Frame {
+            title: "Hof".into(),
+            category: "Reise".into(),
+            description: "Am Tor".into(),
+            date: LegacyDate::Known { year: 1921, month: 0, day: 0 },
+            kind: "Bild",
+            no_print: true,
+            no_show: true,
+            preferred: [true, false, false, false, false],
+        };
+        let second = Frame { preferred: [false, false, false, true, true], ..Default::default() };
+        let (him, both) = (Owner::Person(7), Owner::Union(7));
+        assert_eq!(rd.objects(), [(11, him, None), (13, him, Some(first)), (13, him, Some(second)), (12, both, None)]);
+        assert!(rd.findings.is_empty(), "{:?}", rd.findings);
+    }
+
+    #[test]
     fn rejects_garbage_without_panicking() {
         assert!(read(b"").is_err());
         assert!(read(&[0xd0, 0xcf, 0x11, 0xe0, 1, 2, 3]).is_err());
@@ -851,8 +1167,19 @@ mod tests {
 
     #[test]
     fn reads_document_settings_and_survives_broken_ones() {
-        let entries: [(u32, u32); 6] =
-            [(0xa800, 1), (0x7000, 10), (0x5800, 3), (0x11000, 0x8000), (0x2801, 2), (0x8000_2fff, 999)];
+        let entries: [(u32, u32); 11] = [
+            (0x6800, 2),
+            (0x4b000, 1),
+            (0x4b800, 0),
+            (0x5000, NO_COLOR),
+            (0x10000, 6),
+            (0xa800, 1),
+            (0x7000, 10),
+            (0x5800, 3),
+            (0x11000, 0x8000),
+            (0x2801, 2),
+            (0x8000_2fff, 999),
+        ];
         let mut body = vec![0; DOC_ITEMS_AT];
         (body[0], body[4]) = (1, 3);
         body[DOC_COUNT_AT] = entries.len() as u8;
@@ -884,6 +1211,14 @@ mod tests {
         assert_eq!((d.generations, d.border, d.border_color), (Some(10), Some(3), Some(0x8000)));
         assert_eq!(d.names, Some(Font { face: "Arial".into(), points: 10, bold: true, italic: false }));
         assert_eq!((d.titles, d.body), (None, None));
+        let tree = TreeStyle {
+            layout: Some(2),
+            same_size: Some(false),
+            center: Some(false),
+            fill: Some(NO_COLOR),
+            ..Default::default()
+        };
+        assert_eq!(d.tree, Some(tree));
         assert!(rd.findings.is_empty(), "{:?}", rd.findings);
         for start in [0, 1, 2, 5, 4000] {
             assert!(rd.doc("anc", start).is_none(), "{start}");
