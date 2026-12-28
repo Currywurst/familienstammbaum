@@ -76,3 +76,7 @@ Dieses Projekt ist neu geschrieben, in Rust und JavaScript. Es enthält keinen P
 ## Mitentwickeln
 
 Aufbau, Tests, Ausgaben und Erweiterungen stehen in [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md). Fehler und Wünsche gern unter [Issues](https://github.com/Currywurst/familienstammbaum/issues).
+
+## Lizenz
+
+[MIT](LICENSE): Du darfst das Programm kostenlos nutzen, ändern und weitergeben. Die Lizenz gilt für den Code dieses Projekts, nicht für das Original und seine Namen.
