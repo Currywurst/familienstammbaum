@@ -6,12 +6,13 @@ $sdk = Get-ChildItem 'C:/Program Files (x86)/Windows Kits/10/bin/10.*/x64/signto
 $paket = (Get-ChildItem "$Ziel/*.msix" | Select-Object -First 1).FullName
 $test = "$env:RUNNER_TEMP/test.msix"
 Copy-Item $paket $test -Force
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [System.IO.Compression.ZipFile]::OpenRead($paket)
 $leser = New-Object System.IO.StreamReader ($zip.GetEntry('AppxManifest.xml').Open())
 $manifest = [xml]$leser.ReadToEnd(); $leser.Dispose(); $zip.Dispose()
 $id = $manifest.Package.Identity
 $cert = New-SelfSignedCertificate -Type Custom -Subject $id.Publisher -KeyUsage DigitalSignature -CertStoreLocation Cert:/CurrentUser/My -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
-Export-Certificate $cert -FilePath "$env:RUNNER_TEMP/test.cer" | Out-Null
+Export-Certificate -Cert $cert -FilePath "$env:RUNNER_TEMP/test.cer" | Out-Null
 Import-Certificate "$env:RUNNER_TEMP/test.cer" -CertStoreLocation Cert:/LocalMachine/TrustedPeople | Out-Null
 & "$sdk/signtool.exe" sign /fd SHA256 /sha1 $cert.Thumbprint $test
 if ($LASTEXITCODE) { throw 'signtool' }

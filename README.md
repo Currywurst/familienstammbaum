@@ -59,7 +59,7 @@ Das Programm hält fest, wer wann was geändert hat, und Änderungen lassen sich
 
 ### Deine Daten bleiben bei dir
 
-Kein Konto, keine Cloud. Die Familiendatei liegt auf deinem Rechner. Ins Internet geht das Programm nur für die Suche nach neuen Ausgaben, und die lässt sich abschalten.
+Kein Konto, keine Cloud. Die Familiendatei liegt auf deinem Rechner. Ins Internet geht das Programm nur für die Suche nach neuen Ausgaben, und die lässt sich abschalten. Einzelheiten stehen unter [Datenschutz](docs/DATENSCHUTZ.md).
 
 *Alle Personen auf den Bildern sind erfunden.*
 

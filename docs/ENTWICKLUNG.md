@@ -45,12 +45,20 @@ Die Bilder in `ui/bild/` sind eigene Entwürfe und entstehen mit `python3 werkze
 ## Ausgaben und Updates
 
 1. Version in `Cargo.toml` erhöhen, `release/notizen.md` schreiben (dieser Text erscheint beim Anwender).
-2. Marke `v<Version>` setzen und hochladen. `release.yml` prüft auf allen Systemen, baut Mac (Apple und Intel) und Windows und legt einen Entwurf unter „Releases“ an.
+2. Marke `v<Version>` setzen und hochladen. `release.yml` prüft auf Mac und Windows, baut Mac (Apple und Intel) und Windows und legt einen Entwurf unter „Releases“ an.
 3. Entwurf testen und veröffentlichen. Erst dann sehen ihn die Programme.
 
 `release.yml` von Hand gestartet liefert nur Testpakete. Nötig im Projekt: Variable `UPDATE_PUBKEY`, Geheimnisse `TAURI_SIGNING_PRIVATE_KEY` und `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Geht der private Schlüssel verloren, nehmen vorhandene Installationen keine Updates mehr an. Updates brauchen öffentlich abrufbare Releases.
 
 Das Programm fragt beim Start `latest.json` ab (abschaltbar unter Voreinst., Start), prüft die Signatur, sichert die Familiendatei und tauscht erst dann das Programm. Ohne eingetragene Adresse, etwa bei `mac-paket.sh`, ist die Suche aus.
+
+## Microsoft Store
+
+`store.yml` baut bei jeder Marke und bei jedem Hochladen auf den Zweig `store-test` das MSIX-Paket, installiert es auf einem Windows-Rechner von GitHub, bedient es und prüft Familiendatei und Sicherungen. Das Paket ist unsigniert, der Store signiert es selbst. Hochgeladen wird es von Hand im Partner Center.
+
+Die Kennungen von dort („Produktidentität“) stehen als Projektvariablen `STORE_NAME`, `STORE_HERAUSGEBER`, `STORE_ANZEIGE` und `STORE_HERAUSGEBERNAME`. Sie sind nicht geheim. Fehlen sie, entsteht ein Testpaket. Der Store verlangt vorn mindestens eine 1, deshalb wird aus 0.1.3 dort 1.1.3.0.
+
+`release/lizenzen.js` sammelt die Lizenztexte aller Bausteine, sie liegen jedem Paket als `LIZENZEN.txt` bei.
 
 ## Regeln
 
