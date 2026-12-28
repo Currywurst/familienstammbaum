@@ -22,8 +22,8 @@ const pause = (n) => new Promise((r) => setTimeout(r, n));
   };
   const soll = async (was, expression) => { if (!(await run(expression))) throw new Error(`${was}: ${await run("document.querySelector('#dlg').innerText.slice(0, 300)")}`); console.log(`in Ordnung: ${was}`); };
   await run("localStorage.removeItem('user')");
-  await run('(async () => { const p = [...(await data()).p.values()][0]; await familyOf({ id: p.id }); await more(p.id); })()');
-  for (const [tab, feld] of [['Adresse', '#m_city'], ['Medizinisch', '#m_height_cm'], ['Abstammung', '#m_title'], ['Notizen', 'textarea']]) { await klick('#dlg [role=tab]', tab); await soll(`Reiter ${tab}`, `!!document.querySelector('#dlg ${feld}')`); }
+  await run('(async () => { const d = await data(), p = [...d.p.values()].find((x) => !d.t.note.some((n) => n.person_id === x.id)); await familyOf({ id: p.id }); await more(p.id); })()');
+  for (const [tab, feld] of [['Adresse', '#m_city'], ['Mediz. Info', '#m_height_cm'], ['Abst.', '#m_title'], ['Notizen', 'textarea']]) { await klick('#dlg [role=tab]', tab); await soll(`Reiter ${tab}`, `!!document.querySelector('#dlg ${feld}')`); }
   const vorher = await run('data().then((d) => d.t.note.length)');
   await klick('#dlg [aria-label="Neue Notiz"]');
   await send('Input.insertText', { text: 'Probe' });
