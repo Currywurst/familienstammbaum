@@ -9,3 +9,5 @@ sicherungen/
 /dist
 !crates/core/tests/data/*.stammbaum
 app/ausgabe.json
+release/LIZENZEN.txt
+/store/

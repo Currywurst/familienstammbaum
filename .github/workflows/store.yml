@@ -1,0 +1,56 @@
+name: Store
+# Baut das Paket für den Microsoft Store und bedient es unter Windows. Hochgeladen wird es von Hand im Partner Center.
+# Die Kennungen (STORE_NAME, STORE_HERAUSGEBER, STORE_ANZEIGE, STORE_HERAUSGEBERNAME) sind öffentlich und stehen als Variablen im Projekt.
+on:
+  push:
+    tags: ['v*']
+    branches: [store-test]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paket:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal; rustup default stable
+      - name: Bauen
+        shell: pwsh
+        env:
+          NAME: ${{ vars.STORE_NAME }}
+          HERAUSGEBER: ${{ vars.STORE_HERAUSGEBER }}
+          ANZEIGE: ${{ vars.STORE_ANZEIGE }}
+          HERAUSGEBERNAME: ${{ vars.STORE_HERAUSGEBERNAME }}
+        run: |
+          cargo build --release --locked -p stammbaum-app --features tauri/custom-protocol
+          if ($LASTEXITCODE) { exit 1 }
+          node release/lizenzen.js x86_64-pc-windows-msvc | Set-Content release/LIZENZEN.txt -Encoding utf8
+          ./release/store/bauen.ps1 -Name $env:NAME -Herausgeber $env:HERAUSGEBER -Anzeige $env:ANZEIGE -Herausgebername $env:HERAUSGEBERNAME
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store
+          path: store/*.msix
+          if-no-files-found: error
+      - name: Installieren und bedienen
+        shell: pwsh
+        run: |
+          cargo build -q --release --locked -p stammbaum-cli
+          if ($LASTEXITCODE) { exit 1 }
+          ./release/store/pruefen.ps1
+      - uses: actions/upload-artifact@v4
+        if: '!cancelled()'
+        with:
+          name: bild-store
+          path: store.png
+          if-no-files-found: warn
+      - name: Prüfung nach den Regeln des Stores
+        if: '!cancelled()'
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $kit = 'C:/Program Files (x86)/Windows Kits/10/App Certification Kit/appcert.exe'
+          if (-not (Test-Path $kit)) { 'App Certification Kit fehlt'; exit 0 }
+          & $kit reset | Out-Null
+          & $kit test -appxpackagepath "$env:RUNNER_TEMP/test.msix" -reportoutputpath "$PWD/wack.xml"
+          if (Test-Path wack.xml) { ([xml](Get-Content wack.xml -Raw)).SelectNodes('//TEST') | ForEach-Object { "$($_.RESULT.InnerText) $($_.NAME) $(($_.MESSAGES.MESSAGE.TEXT) -join ' | ')" } }
