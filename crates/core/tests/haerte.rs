@@ -40,11 +40,16 @@ fn step(app: &mut App, d: &mut Dice, n: usize) -> (String, Value) {
     let owner = if first { json!({"person": a}) } else { json!({"couple": couple}) };
     let name = format!("Name{n} Probe{}", d.roll(5));
     let day = *d.of(&["1.2.1900", "um 1850", "?", "31.2.1900", "nach 1700", "Quatsch", "3.1951"]);
-    let (cmd, args) = match d.roll(30) {
+    let (cmd, args) = match d.roll(32) {
         0..=3 => ("add_person", json!({"name": name, "sex": *d.of(&["M", "W", ""])})),
         4..=6 => ("add_partner", json!({"person": a, "name": name})),
         7..=9 => ("add_child", json!({"couple": couple, "name": name, "sex": "W"})),
         10 => ("add_parents", json!({"child": a})),
+        30 | 31 => (
+            "start_family",
+            json!({"origin": if first { json!({"partner": a}) } else { json!({"child": a}) },
+                "role": *d.of(&[None, Some("partner1"), Some("partner2"), Some("child")]), "name": name}),
+        ),
         11 => ("attach_child", json!({"couple": couple, "person": a})),
         12 => ("detach_child", json!({"couple": couple, "person": a})),
         13 => ("insert_child", json!({"couple": couple, "name": name, "sex": "M", "at": d.roll(6)})),

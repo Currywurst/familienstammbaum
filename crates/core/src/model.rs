@@ -86,6 +86,23 @@ pub(crate) fn ids(c: &Connection, sql: &str, id: i64) -> Result<Vec<i64>> {
     Ok(v)
 }
 
+/// Von wem aus eine neue Familienseite geöffnet wurde.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Origin {
+    Partner(i64),
+    Child(i64),
+}
+
+/// Zeile, in die auf einer neuen Familienseite zuerst geschrieben wurde.
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    Partner1,
+    Partner2,
+    Child,
+}
+
 pub(crate) const COUPLES_OF: &str = "SELECT id FROM couple WHERE ?1 IN (partner1, partner2) ORDER BY ltrim(start_date, '<>~?') = '', ltrim(start_date, '<>~?'), id";
 pub(crate) const CHILDREN_OF: &str = "SELECT person_id FROM child WHERE couple_id = ? ORDER BY position, id";
 pub(crate) const PARENTS_OF: &str = "SELECT couple_id FROM child WHERE person_id = ? ORDER BY preferred DESC, id";
@@ -342,6 +359,50 @@ impl Store {
             tx.execute("INSERT INTO couple(start_status) VALUES ('Verheiratet')", [])?;
             let couple = tx.last_insert_rowid();
             attach(tx, couple, child)?;
+            Ok(couple)
+        })
+    }
+
+    /// Erste Eingabe auf einer neuen Familienseite. Vorgegeben ist die Person, von der aus die Seite geöffnet
+    /// wurde, entweder als Partner oder als Kind. Paar und eingetragene Person entstehen in einem Schritt,
+    /// bis dahin steht nichts in der Datei. Liefert das Paar.
+    pub fn start_family(&mut self, user: &str, origin: Origin, entry: Option<(Role, &str)>) -> Result<i64> {
+        let action = match (&origin, &entry) {
+            (Origin::Child(_), _) => "Eltern angelegt",
+            (_, Some((Role::Child, _))) => "Kind hinzugefügt",
+            _ => "Ehepartner hinzugefügt",
+        };
+        self.edit(user, action, |tx| {
+            let (Origin::Partner(person) | Origin::Child(person)) = origin;
+            let sex: String = tx
+                .query_row("SELECT sex FROM person WHERE id = ?", [person], |r| r.get(0))
+                .optional()?
+                .ok_or_else(|| Error::user("Die Person existiert nicht mehr."))?;
+            let (mut slots, mut children) = ([None, None], Vec::new());
+            match origin {
+                Origin::Child(p) => children.push(p),
+                Origin::Partner(p) => slots[usize::from(sex == "W")] = Some(p),
+            }
+            if let Some((role, name)) = entry {
+                let slot = match role {
+                    Role::Partner1 => 0,
+                    Role::Partner2 => 1,
+                    Role::Child => 2,
+                };
+                if slots.get(slot).is_some_and(Option::is_some) {
+                    return Err(Error::user("Der Platz ist inzwischen belegt."));
+                }
+                let new = new_person(tx, name, ["M", "W", ""][slot])?;
+                match slots.get_mut(slot) {
+                    Some(s) => *s = Some(new),
+                    None => children.push(new),
+                }
+            }
+            tx.execute("INSERT INTO couple(partner1, partner2, start_status) VALUES (?, ?, 'Verheiratet')", slots)?;
+            let couple = tx.last_insert_rowid();
+            for c in children {
+                attach(tx, couple, c)?;
+            }
             Ok(couple)
         })
     }

@@ -366,6 +366,62 @@ describe('Bedienung im Browser', { skip, concurrency: Math.max(1, Math.min(4, Ma
     await clean();
   });
 
+  test('Reiter rechts wie im alten Programm: ohne Zwischenfenster, neue Seite erst beim Eintragen gespeichert', { timeout: 120000 }, async (t) => {
+    const { b, clean, digest } = await start(t);
+    const r = await b.run(async () => {
+      const out = {}, paare = async () => (await data()).c.size;
+      const reiter = async (label) => { const k = document.querySelector(`.reiter [aria-label="${label}"]`); if (!k || k.disabled) throw new Error(`Reiter ${label} fehlt`); k.click(); await ruhe(); if ($('#dlg').open) throw new Error(`Fenster bei ${label}: ${$('#dlg').textContent}`); };
+      const seite = () => ['Ehemann: Name', 'Ehefrau: Name', 'Kind 1 Name', 'Kind 2 Name'].map((l) => document.querySelector(`[aria-label="${l}"]`)?.value ?? null);
+      const vorher = await paare(), schritt = st.status.undo;
+      await familyOf({ id: await id('Karl Muster') });
+      await reiter('Familie von Otto Muster'); out.kind = seite();
+      await reiter('Eltern von Otto Muster'); out.eltern = seite();
+      // Kind ohne Partner: neue Seite, Heirat noch gesperrt.
+      await reiter('Familie von Eva Muster'); out.neu = seite(); out.heirat = !!document.querySelector('[aria-label="Heiratsdatum"]');
+      await reiter('Eltern von Eva Muster'); out.zurueck = seite();
+      // Ohne Eltern: neue Seite mit der Person als Kind.
+      await reiter('Eltern von Karl Muster'); out.ohne = seite();
+      out.nurAngesehen = [await paare() - vorher, JSON.stringify(st.status.undo) === JSON.stringify(schritt)];
+      await setze(feld('Ehefrau: Name'), 'Olga Alt'); out.mutter = [seite(), await paare() - vorher];
+      await familyOf({ id: await id('Eva Muster') });
+      await setze(feld('Ehemann: Name'), 'Emil Neu'); out.mann = [seite(), await paare() - vorher, st.couple !== null];
+      // Rückgängig nimmt Paar und Person in einem Schritt zurück, die Seite bleibt bei der Person.
+      await undo(); await ruhe(); meldung(); out.undo = [seite(), await paare() - vorher, await id('Emil Neu')];
+      await setze(feld('Neues Kind Name'), 'Ute Muster'); out.allein = [seite(), await paare() - vorher];
+      out.tab = [...document.querySelectorAll('.fam button')].filter((k) => k.tabIndex !== -1 && !k.disabled).map((k) => k.outerHTML);
+      return out;
+    });
+    const eltern = ['Karl Muster', 'Lia Probe', 'Otto Muster', 'Eva Muster'];
+    assert.deepEqual(r, {
+      kind: ['Otto Muster', 'Ina Beispiel', 'Uwe Muster', null], eltern, neu: ['', 'Eva Muster', null, null], heirat: false, zurueck: eltern, ohne: ['', '', 'Karl Muster', null], nurAngesehen: [0, true],
+      mutter: [['', 'Olga Alt', 'Karl Muster', null], 1], mann: [['Emil Neu', 'Eva Muster', null, null], 2, true], undo: [['', 'Eva Muster', null, null], 1, null], allein: [['', 'Eva Muster', 'Ute Muster', null], 2], tab: [],
+    });
+    await clean();
+    digest();
+  });
+
+  test('Neue Familienseite: Menü „Personen“ und mehrere Elternpaare', { timeout: 120000 }, async (t) => {
+    const { b, clean, digest } = await start(t);
+    const r = await b.run(async () => {
+      const eva = await id('Eva Muster'), karl = await id('Karl Muster'), out = [];
+      await familyOf({ id: eva });
+      await childAction('detach').catch((e) => out.push(/noch nichts gespeichert/.test(e)));
+      await menu('Personen', 'Ehepartner anfügen'); await waehle('Beispiel, Ina'); await knopf('Anfügen');
+      out.push((await data()).couples(eva).length);
+      await parentsPage(karl); await menu('Personen', 'Kind anfügen'); await waehle('Beispiel, Ina'); await knopf('Anfügen');
+      out.push((await familyPage()).children.map((k) => k.name));
+      // Zwei Elternpaare: Der Reiter geht zum bevorzugten, „Andere Eltern“ zeigt die Auswahl.
+      const uwe = await id('Uwe Muster'), erste = (await data()).up.get(uwe)[0].couple_id;
+      await newParents(uwe); await knopf('OK');
+      await parentsPage(uwe); out.push(st.couple === erste, $('#dlg').open);
+      st.person = uwe; await menu('Personen', 'Andere Eltern'); out.push($('#dlg header').firstChild.textContent); $('#dlg').close();
+      return out;
+    });
+    assert.deepEqual(r, [true, 1, ['Karl Muster', 'Ina Beispiel'], true, false, 'Eltern von Uwe Muster']);
+    await clean();
+    digest();
+  });
+
   test('Tastatur wie im alten Programm', { timeout: 120000 }, async (t) => {
     const { b, clean } = await start(t);
     const key = async (k, vk, modifiers = 0) => { for (const type of ['rawKeyDown', 'keyUp']) await b.send('Input.dispatchKeyEvent', { type, key: k, windowsVirtualKeyCode: vk, modifiers }); await b.run('ruhe()'); };
@@ -392,15 +448,16 @@ describe('Bedienung im Browser', { skip, concurrency: Math.max(1, Math.min(4, Ma
     await clean();
   });
 
-  for (const view of ['family', 'anc', 'list', 'cal', 'album']) test(`Alle Menüpunkte lassen sich öffnen: ${view}`, { timeout: 120000 }, async (t) => {
+  for (const view of ['family', 'neu', 'anc', 'list', 'cal', 'album']) test(`Alle Menüpunkte lassen sich öffnen: ${view}`, { timeout: 120000 }, async (t) => {
     const { b, dir, clean, digest } = await start(t);
     const bad = await b.run(async (v) => {
+      const eva = await id('Eva Muster'), zeige = () => (v === 'album' ? album({ person: st.person }) : v === 'neu' ? familyOf({ id: eva }) : go(v, st.person));
       const out = [], never = /^(Beenden|Neue Familiendatei|Ausschneiden|Kopieren|Einfügen|Rückgängig|Familiendatei öffnen|Alte Familien|Aus GEDCOM|.*drucken|Nicht verwandte)/;
       {
-        if (v === 'album') await album({ person: st.person }); else await go(v, st.person);
+        await zeige();
         for (const [kopf, items] of MENU()) for (const i of items) {
           if (!i || i[3] || never.test(i[0])) continue;
-          if (v === 'album') await album({ person: st.person }); else await go(v, st.person);
+          await zeige();
           let e = ''; try { await Promise.race([i[1](), warte(150)]); } catch (x) { e = x?.stack || String(x); }
           await warte(20);
           if (/TypeError|ReferenceError|undefined|\[object/.test(e + $('#dlg').textContent + meldung())) out.push(`${v} ${kopf}/${i[0]}: ${e}`);

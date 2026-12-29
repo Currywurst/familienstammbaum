@@ -2,7 +2,7 @@
 // Oberfläche. Text aus der Datenbank kommt immer als Textknoten in die Seite, nie als HTML.
 const T = window.__TAURI__;
 const $ = (s) => document.querySelector(s);
-const st = { couple: null, person: null, view: 'family', status: {}, db: null, dataNo: 0 };
+const st = { couple: null, neu: null, person: null, view: 'family', status: {}, db: null, dataNo: 0 };
 const store = { get: (k) => localStorage.getItem(k) || '', set: (k, v) => localStorage.setItem(k, v) };
 
 /** Befehle, die nur lesen. Nach allen anderen wird der Bestand neu geholt. */
@@ -182,21 +182,22 @@ const rowField = (table, r, name, label, extra = {}) => {
 // ---- Ansichten ----
 const views = {
   async family() {
-    if (st.couple === null) return empty();
+    if (st.couple === null && !st.neu) return empty();
     const db = await data(), w = db.words;
-    const f = await call('family', { id: st.couple });
+    const f = await familyPage(), neu = f.id === null;
     if (![f.partner1, f.partner2, ...f.children].some((p) => p?.id === st.person)) st.person = (f.partner1 || f.partner2 || f.children[0])?.id ?? null;
     // Lage und Größe aller Felder stammen aus der Maske FTWDLGFAMPAG des alten Programms.
     const at = (x, y, w, kid, cls = '') => h('div', { className: `a ${cls}`, style: `left:calc(var(--u)*${x});top:calc(var(--v)*${y});width:calc(var(--u)*${w})` }, kid);
     const label = (x, y, w, t, cls = 'e') => at(x, y, w, t, `l ${cls}`);
     const off = () => h('input', { disabled: true, 'aria-hidden': 'true' });
     const focus = (p) => () => { if (p) { st.person = p.id; } };
-    const ib = (x, y, ic, full, title, f2) => at(x, y, 13, h('button', { type: 'button', title, 'aria-label': title, disabled: !f2, onclick: f2 && guard(f2) }, pict(`${ic}-${full ? 'voll' : 'leer'}`)), 'ib');
+    // Die Tab-Taste geht wie im alten Programm nur durch die Eingabefelder.
+    const ib = (x, y, ic, full, title, f2) => at(x, y, 13, h('button', { type: 'button', tabIndex: -1, title, 'aria-label': title, disabled: !f2, onclick: f2 && guard(f2) }, pict(`${ic}-${full ? 'voll' : 'leer'}`)), 'ib');
     const hasMore = (p) => p.events.length || p.notes.length || ['alias', 'title', 'occupation', 'medical', 'cause_of_death', 'street1', 'city', 'phone', 'reference_no'].some((k) => p[k]);
     const partner = (p, first) => {
       const l = `${first ? w.husband : w.wife}:`, y = first ? 12 : 64;
       // Ohne Person bleibt alles außer dem Namen grau, wie im alten Programm.
-      if (!p) return [label(3, y, 50, l), at(55, y, 137, field({ label: `${l} Name`, value: '', placeholder: 'Name eingeben', save: (_, name) => act('fill_partner', { couple: f.id, first, name }), after: () => show() })),
+      if (!p) return [label(3, y, 50, l), at(55, y, 137, field({ label: `${l} Name`, value: '', placeholder: 'Name eingeben', save: (_, name) => (neu ? found(f, first ? 'partner1' : 'partner2', name) : act('fill_partner', { couple: f.id, first, name })), after: () => show() })),
         [[193, 'Mehr', 20, 214, 'mehr'], [229, 'Album', 23, 253, 'album'], [267, 'Ehepartner', 38, 306, first ? 'frau' : 'mann']].map(([x, t, wd, bx, ic]) => [label(x, y, wd, t, 'e noprint aus'), ib(bx, y, ic, false, `${t} (${l} noch nicht eingetragen)`)]),
         ['Geburtsdatum:', 'Sterbedatum:'].map((t, i) => [label(1, y + 16 * (i + 1), 52, t, 'e aus'), at(55, y + 16 * (i + 1), 76, off()), label(132, y + 16 * (i + 1), 15, w.place, 'c aus'), at(149, y + 16 * (i + 1), 169, off())])];
       return h('div', { onfocusin: focus(p) }, label(3, y, 50, l), at(55, y, 137, rowField('person', p, 'name', `${l} Name`)),
@@ -208,11 +209,11 @@ const views = {
     };
     const kid = (p, i) => h('div', { className: 'k', onfocusin: focus(p) }, h('span', { className: 'n' }, `${i + 1}.`), rowField('person', p, 'name', `Kind ${i + 1} Name`),
       rowField('person', p, 'sex', `Kind ${i + 1} Geschlecht`, { save: (old, neu) => { const v = neu.trim().toUpperCase(); if (!['M', 'W', ''].includes(v)) throw 'Bitte M für männlich oder W für weiblich eingeben.'; return act('set_field', { table: 'person', id: p.id, field: 'sex', old, new: v }); } }), rowField('person', p, 'birth_date', `Kind ${i + 1} Geburtsdatum`),
-      h('span', { className: 'ib' }, h('button', { type: 'button', title: `Mehr zu ${p.name}`, 'aria-label': `Mehr zu ${p.name}`, onclick: guard(() => more(p.id)) }, pict(`mehr-${hasMore(p) ? 'voll' : 'leer'}`))),
-      h('span', { className: 'ib' }, h('button', { type: 'button', title: `Album von ${p.name}`, 'aria-label': `Album von ${p.name}`, onclick: guard(() => album({ person: p.id })) }, pict(`album-${p.media.length ? 'voll' : 'leer'}`))));
+      h('span', { className: 'ib' }, h('button', { type: 'button', tabIndex: -1, title: `Mehr zu ${p.name}`, 'aria-label': `Mehr zu ${p.name}`, onclick: guard(() => more(p.id)) }, pict(`mehr-${hasMore(p) ? 'voll' : 'leer'}`))),
+      h('span', { className: 'ib' }, h('button', { type: 'button', tabIndex: -1, title: `Album von ${p.name}`, 'aria-label': `Album von ${p.name}`, onclick: guard(() => album({ person: p.id })) }, pict(`album-${p.media.length ? 'voll' : 'leer'}`))));
     const idle = () => ['mehr', 'album'].map((ic) => h('span', { className: 'ib' }, h('button', { type: 'button', disabled: true, 'aria-hidden': 'true' }, pict(`${ic}-leer`))));
     const blank = h('div', { className: 'k' }, h('span', { className: 'n aus' }, `${f.children.length + 1}.`),
-      field({ label: 'Neues Kind Name', value: '', placeholder: 'Neues Kind', save: (_, name) => act('add_child', { couple: f.id, name, sex: '' }), after: () => show() }), off(), off(), ...idle());
+      field({ label: 'Neues Kind Name', value: '', placeholder: 'Neues Kind', save: (_, name) => (neu ? found(f, 'child', name) : act('add_child', { couple: f.id, name, sex: '' })), after: () => show() }), off(), off(), ...idle());
     // Vier Zeilen sind immer zu sehen.
     const empties = Array.from({ length: Math.max(0, 3 - f.children.length) }, (_, i) => h('div', { className: 'k noprint' }, h('span', { className: 'n aus' }, `${f.children.length + 2 + i}.`), off(), off(), off(), ...idle()));
     const kids = h('div', { className: 'kids' }, f.children.map(kid), blank, empties);
@@ -221,14 +222,14 @@ const views = {
     // Reiter am rechten Rand: Eltern beider Partner, darunter die gerade sichtbaren Kinder.
     const tabs = h('div', { className: 'reiter noprint' });
     const tab = (cls, d, box, text, f2, title) => {
-      const b = h('button', { type: 'button', className: cls, title, 'aria-label': title, disabled: !f2, onclick: f2 && guard(f2), style: `left:${box[0] * 2}%;top:${box[1] / 4.68}%;width:${box[2] * 2}%;height:${box[3] / 4.68}%` }, h('span', {}, text));
+      const b = h('button', { type: 'button', tabIndex: -1, className: cls, title, 'aria-label': title, disabled: !f2, onclick: f2 && guard(f2), style: `left:${box[0] * 2}%;top:${box[1] / 4.68}%;width:${box[2] * 2}%;height:${box[3] / 4.68}%` }, h('span', {}, text));
       return [svg('path', { d, class: 'rt' }), b];
     };
     const BIG = [['M0 2L41 16Q46 18 46 23V107Q46 111 42 113L0 128Z', [0, 12, 46, 104]], ['M0 130L24 122L41 129Q46 132 46 137V221Q46 225 42 227L0 242Z', [0, 130, 46, 100]]];
     const SMALL = [['M0 246L14 241L20 243Q24 246 24 251V340Q24 345 20 347L0 354Z', [0, 247, 24, 98]], ['M25 238L36 233L42 234Q46 236 46 240V329Q46 333 42 335L25 342Z', [25, 238, 21, 98]], ['M0 357L14 353L20 355Q24 358 24 363V452Q24 457 20 459L0 466Z', [0, 359, 24, 98]], ['M25 347L36 341L42 342Q46 344 46 348V440Q46 444 42 446L25 453Z', [25, 348, 21, 98]]];
     const draw = () => {
       const first = Math.round(kids.scrollTop / (kids.firstChild?.offsetHeight || 1));
-      const parts = [f.partner1, f.partner2].map((p, i) => tab('gross', ...BIG[i], p ? ['Eltern von', h('br'), p.name.split(' ')[0]] : '', p && (() => otherParents(p.id)), `Eltern von ${p?.name || (i ? w.wife : w.husband)}`));
+      const parts = [f.partner1, f.partner2].map((p, i) => tab('gross', ...BIG[i], p ? ['Eltern von', h('br'), p.name.split(' ')[0]] : '', p && (() => parentsPage(p.id)), `Eltern von ${p?.name || (i ? w.wife : w.husband)}`));
       // Vorn die ersten beiden Kinder, dahinter die nächsten; leere Reiter bleiben stehen.
       parts.push(...[0, 2, 1, 3].map((slot, i) => { const p = f.children[first + i]; return tab('', ...SMALL[slot], p ? p.name.split(' ')[0] : '', p && (() => familyOf(p)), p ? `Familie von ${p.name}` : 'Noch kein Kind'); }));
       tabs.replaceChildren(svg('svg', { viewBox: '0 0 50 468', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, ...parts.map((x) => x[0])), ...parts.map((x) => x[1]));
@@ -238,9 +239,9 @@ const views = {
     const wed = f.partner1 && f.partner2 || f.children.length || f.start_date || f.start_place || f.start_status || f.media.length || f.notes.length ? '' : ' aus';
     return h('div', { className: 'fam' }, h('div', { className: 'karte' }, ['ol', 'or', 'ul', 'ur'].map((e) => h('img', { src: `bild/ecke-${e}.png`, alt: '', className: `ecke ${e}` })), ['o', 'r', 'u', 'l'].map((e) => h('i', { className: `rand r${e}` })), h('div', { className: 'innen' },
       partner(f.partner1, true), partner(f.partner2, false),
-      label(3, 116, 71, `${w.marriage}, Datum:`, `e${wed}`), at(78, 116, 80, rowField('couple', f, 'start_date', 'Heiratsdatum')), label(170, 116, 57, 'Anfangsstatus:', `e${wed}`), at(230, 116, 88, rowField('couple', f, 'start_status', 'Anfangsstatus', { options: st.status.statuses })),
-      label(3, 132, 71, `${w.marriage}, Ort:`, `e${wed}`), at(78, 132, 151, rowField('couple', f, 'start_place', 'Heiratsort')), label(233, 132, 20, 'Mehr', `e noprint${wed}`), ib(255, 132, 'mehr', f.end_date || f.end_status || f.end_place || f.other_date || f.other_place || f.notes.length, 'Mehr zur Ehe', () => moreCouple(f)),
-      label(270, 132, 35, 'Album', `e noprint${wed}`), ib(306, 132, 'album', f.media.length, 'Album zur Heirat', () => album({ couple: f.id })),
+      label(3, 116, 71, `${w.marriage}, Datum:`, `e${wed}`), at(78, 116, 80, neu ? off() : rowField('couple', f, 'start_date', 'Heiratsdatum')), label(170, 116, 57, 'Anfangsstatus:', `e${wed}`), at(230, 116, 88, neu ? off() : rowField('couple', f, 'start_status', 'Anfangsstatus', { options: st.status.statuses })),
+      label(3, 132, 71, `${w.marriage}, Ort:`, `e${wed}`), at(78, 132, 151, neu ? off() : rowField('couple', f, 'start_place', 'Heiratsort')), label(233, 132, 20, 'Mehr', `e noprint${wed}`), ib(255, 132, 'mehr', f.end_date || f.end_status || f.end_place || f.other_date || f.other_place || f.notes.length, 'Mehr zur Ehe', neu ? null : () => moreCouple(f)),
+      label(270, 132, 35, 'Album', `e noprint${wed}`), ib(306, 132, 'album', f.media.length, 'Album zur Heirat', neu ? null : () => album({ couple: f.id })),
       label(51, 146, 107, 'Kinder', 'c'), label(155, 146, 26, 'M/W', 'c'), label(176, 146, 90, 'Geburtsdatum', 'c'), box, kids)), tabs);
   },
   async hist() {
@@ -338,13 +339,43 @@ async function go(view, person) {
   st.allPages = false;
   await show();
 }
-async function familyOf(p) {
-  st.person = p.id;
-  const c = await call('couple_for', { person: p.id });
-  if (c === null) return more(p.id);
-  st.couple = c;
+/** Wechselt zu einem Paar oder, mit `neu`, auf eine leere Familienseite: `{ partner: id }` oder `{ child: id }`. */
+function goFamily(person, couple, neu = null) {
+  Object.assign(st, { person, couple, neu });
   return go('family');
 }
+/** Familienseite einer Person; ohne Familie eine neue Seite, auf der nur sie steht. Wie im alten Programm. */
+async function familyOf(p) {
+  await pending;
+  const [c] = (await data()).couples(p.id);
+  return goFamily(p.id, c?.id ?? null, c ? null : { partner: p.id });
+}
+/** Seite der (bevorzugten) Eltern; ohne Eltern eine neue Seite mit der Person als Kind. */
+async function parentsPage(id) {
+  await pending;
+  const [l] = (await data()).up.get(id) || [];
+  return goFamily(id, l?.couple_id ?? null, l ? null : { child: id });
+}
+/** Inhalt der gezeigten Familienseite. Eine neue Seite hat `id: null` und steht noch nicht in der Datei. */
+async function familyPage() {
+  if (st.couple !== null) return call('family', { id: st.couple });
+  if (!st.neu) throw 'Bitte zuerst eine Familienseite öffnen.';
+  const p = await call('person', { id: st.neu.partner ?? st.neu.child }), wife = p.sex === 'W';
+  const f = { id: null, partner1: null, partner2: null, children: [], media: [], notes: [] };
+  if (st.neu.child) f.children.push(p); else f[wife ? 'partner2' : 'partner1'] = p;
+  return f;
+}
+/** Legt das Paar einer neuen Seite an, samt der ersten eingetragenen Person. Liefert das Paar. */
+async function found(f, role, name) {
+  if (f.id === null) {
+    const neu = st.neu;
+    f.id = await act('start_family', { origin: neu, role, name });
+    // `von`: Nach „Rückgängig“ geht es wieder auf die neue Seite.
+    Object.assign(st, { couple: f.id, neu: null, von: { couple: f.id, neu } });
+  }
+  return f.id;
+}
+const NOCH_LEER = 'Auf dieser neuen Seite ist noch nichts gespeichert. Trag zuerst einen Namen ein.';
 /** Personenindex; liefert die gewählte Person oder null. */
 async function pickPerson(title = 'Personenindex', okText = 'OK', only) {
   const db = await data(), settings = st.status.settings;
@@ -465,20 +496,20 @@ async function attachChild(f, id) {
     sibs.length ? check(`Auch die Geschwister anfügen: ${sibs.map((k) => db.name(db.p.get(k))).join(', ')}`, false, (v) => { o.siblings = v; }) : null,
     father || mother ? h('fieldset', {}, h('legend', {}, 'Beziehung bestimmen'), select(`Beziehung zu ${f.partner1?.name || 'Vater'}:`, rel, 'Stief', (v) => { o.father_relation = v; }), select(`Beziehung zu ${f.partner2?.name || 'Mutter'}:`, rel, 'Stief', (v) => { o.mother_relation = v; })) : null];
   if (!(await confirmBox('Kind anfügen', `Möchten Sie ${name} wirklich als Kind auf dieser Familienseite anfügen?`, 'Anfügen', more))) return;
-  await act('attach_child', { couple: f.id, person: id, siblings: o.siblings, ...(father || mother ? { father_relation: o.father_relation, mother_relation: o.mother_relation } : {}) });
+  await act('attach_child', { couple: await found(f), person: id, siblings: o.siblings, ...(father || mother ? { father_relation: o.father_relation, mother_relation: o.mother_relation } : {}) });
 }
 async function childAction(what) {
   await pending;
-  if (st.couple === null) throw 'Bitte zuerst eine Familienseite öffnen.';
-  const f = await call('family', { id: st.couple });
+  const f = await familyPage();
   if (!(await needUser())) return undefined;
   if (what === 'attach') { const p = await pickPerson('Kind anfügen', 'OK', (r) => ![f.partner1?.id, f.partner2?.id, ...f.children.map((k) => k.id)].includes(r.id)); if (p) await attachChild(f, p.id); return go('family'); }
+  if (f.id === null && what !== 'add') throw NOCH_LEER;
   if (what === 'sort') { await act('sort_children', { couple: f.id }); await go('family'); toast('Die Kinder stehen jetzt in der Reihenfolge ihrer Geburt.', true); return undefined; }
   const i = f.children.findIndex((k) => k.id === st.person), c = f.children[i];
   if (what === 'add') {
     const sex = h('select', { id: 'nsex' }, [['', 'Geschlecht offen'], ['M', 'männlich'], ['W', 'weiblich']].map(([v, t]) => h('option', { value: v }, t)));
     const name = await ask('Kind einfügen', c ? `Name des Kindes, das vor ${c.name} eingefügt wird:` : 'Name des Kindes:', '', [h('label', { htmlFor: 'nsex' }, 'Geschlecht:'), sex]);
-    if (name) await act('insert_child', { couple: f.id, name, sex: sex.value, at: c ? i : f.children.length });
+    if (name) await act('insert_child', { couple: await found(f), name, sex: sex.value, at: c ? i : f.children.length });
     return go('family');
   }
   if (!c) throw 'Bitte zuerst in die Zeile des Kindes klicken.';
@@ -490,16 +521,16 @@ async function childAction(what) {
 }
 async function partnerAction(what) {
   await pending;
-  if (st.couple === null) throw 'Bitte zuerst eine Familienseite öffnen.';
-  const f = await call('family', { id: st.couple });
+  const f = await familyPage();
   if (!(await needUser())) return;
   if (what === 'attach') {
     if (f.partner1 && f.partner2) throw 'Auf dieser Familienseite stehen schon zwei Ehepartner. Einen weiteren gibt es über „Andere Ehepartner“.';
     const p = await pickPerson('Ehepartner anfügen', 'OK', (r) => ![f.partner1?.id, f.partner2?.id, ...f.children.map((k) => k.id)].includes(r.id));
     const one = f.partner1 || f.partner2;
     if (p && one && !(await confirmBox('Ehepartner anfügen', `Möchten Sie ${p.name} wirklich zum Ehepartner von ${one.name} machen?`, 'Anfügen'))) return;
-    if (p) await act('attach_partner', { couple: f.id, first: !f.partner1, person: p.id });
+    if (p) await act('attach_partner', { couple: await found(f), first: !f.partner1, person: p.id });
   } else {
+    if (f.id === null) throw NOCH_LEER;
     const p = [f.partner1, f.partner2].find((x) => x?.id === st.person);
     if (!p) throw 'Bitte zuerst in das Feld des Ehepartners klicken, der abgetrennt werden soll.';
     if (!(await confirmBox('Ehepartner abtrennen', `${p.name} von dieser Familie trennen? Die Person selbst bleibt erhalten.${f.children.length ? ` Die Kinder auf dieser Seite haben ${p.name} dann nicht mehr als Elternteil.` : ''}`, 'Abtrennen'))) return;
@@ -521,7 +552,7 @@ async function importFile() {
   dialog('Übernahme abgeschlossen', [h('p', {}, `${r.persons} Personen und ${r.couples} Ehen wurden übernommen. Die alte Datei ist unverändert.`), h('p', {}, `${r.findings.length} Stellen bitte ansehen. Die Liste steht unter Sicherung.`)], [btn('OK', () => $('#dlg').close(), true)]);
 }
 async function newFile() { const p = await savePath('Neue Familiendatei', 'Familie.stammbaum', 'stammbaum'); if (p) { await call('new', { path: p }); opened(p); await start(); } }
-const opened = (p) => { store.set('file', p); Object.assign(st, { couple: null, person: null, view: 'family', albumCouple: null, known: null, src: null }); $('#hinweis').hidden = true; findBar(false); };
+const opened = (p) => { store.set('file', p); Object.assign(st, { couple: null, neu: null, person: null, view: 'family', albumCouple: null, known: null, src: null }); $('#hinweis').hidden = true; findBar(false); };
 const changeUser = async () => { const n = await ask('Wer arbeitet gerade?', 'Name für den Verlauf:', user()); if (n) { store.set('user', n); await refreshStatus(); } };
 
 const edit = (what) => () => { if (!document.execCommand(what) && what === 'paste') throw 'Bitte zum Einfügen Strg+V drücken.'; };
@@ -585,6 +616,7 @@ async function start() {
     return;
   }
   if (st.couple === null || st.couple === undefined) {
+    st.neu = null;
     // Wie im alten Programm: weiter bei der zuletzt gezeigten Familie.
     const last = Number(store.get(`letzte_${st.status.path || st.status.file}`));
     st.couple = last && (await data()).c.has(last) ? last : st.status.first;

@@ -1,6 +1,6 @@
 'use strict';
 // Vorgänge aus dem Menü: Suchen, Fehler suchen, Verbinden, Kopieren, Album, Quellen, Voreinstellungen.
-/* global st, h, btn, call, act, store, dialog, ask, confirmBox, toast, guard, show, go, familyOf, T, $, pending, pickPerson, needUser, refreshStatus, field, rowField, views, page, start, opened, mediaUrl, data, group, groupKey, readJson, docKind, context, printOptions, people, fs, check, radios, select, line, whole, dateText, age, HOUSE_FORMATS, NAME_FORMATS, SALUTATIONS, FIELD_NAMES, fold, ZOOMS, saveOptions, DOC_NAMES, openPreview, when */
+/* global st, h, btn, call, act, store, dialog, ask, confirmBox, toast, guard, show, go, familyOf, parentsPage, T, $, pending, pickPerson, needUser, refreshStatus, field, rowField, views, page, start, opened, mediaUrl, data, group, groupKey, readJson, docKind, context, printOptions, people, fs, check, radios, select, line, whole, dateText, age, HOUSE_FORMATS, NAME_FORMATS, SALUTATIONS, FIELD_NAMES, fold, ZOOMS, saveOptions, DOC_NAMES, openPreview, when */
 
 const close = () => $('#dlg').close();
 const cancel = () => btn('Abbrechen', close);
@@ -135,7 +135,13 @@ async function mergePick() {
 async function fixPlace() {
   const db = await data();
   if (!db.p.has(st.person)) st.person = null;
-  if (!db.c.has(st.couple)) { await refreshStatus(); st.couple = (st.person && db.couples(st.person)[0]?.id) || st.status.first; }
+  if (!db.c.has(st.couple) && !(st.couple === null && db.p.has(st.neu?.partner ?? st.neu?.child))) {
+    await refreshStatus();
+    const von = st.couple !== null && st.von?.couple === st.couple ? st.von.neu.partner ?? st.von.neu.child : null;
+    if (db.p.has(von)) { Object.assign(st, { person: von, couple: null, neu: st.von.neu }); return; }
+    st.couple = (st.person ? db.couples(st.person)[0]?.id : st.status.first) ?? null;
+    st.neu = st.couple === null && st.person ? { partner: st.person } : null;
+  }
   if (st.albumCouple && !db.c.has(st.albumCouple)) st.albumCouple = null;
 }
 
@@ -222,12 +228,7 @@ async function otherSpouses(id) {
 async function otherParents(id) {
   await pending;
   const db = await data(), p = db.p.get(id), ls = db.up.get(id) || [], name = db.name(p);
-  if (!ls.length) {
-    if (!(await confirmBox('Eltern', `Für ${name} sind keine Eltern eingetragen. Eine neue Familienseite für die Eltern anlegen?`, 'Anlegen')) || !(await needUser())) return;
-    st.couple = await act('add_parents', { child: id });
-    await go('family');
-    return;
-  }
+  if (!ls.length) return parentsPage(id);
   const text = (c) => `${personName(db, c.partner1)} und ${personName(db, c.partner2)}`;
   // Art der Beziehung wie im alten Programm als Buchstabe, etwa (N) für „Natürlich“.
   const art = (l) => { const c = db.c.get(l.couple_id), k = (i, r) => `${personName(db, i)}${i && r ? ` (${r[0]})` : ''}`; return `${k(c.partner1, l.father_relation)} und ${k(c.partner2, l.mother_relation)}`; };

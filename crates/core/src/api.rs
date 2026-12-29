@@ -3,6 +3,7 @@
 
 use crate::edit::Owner;
 use crate::error::{Error, Result};
+use crate::model::{Origin, Role};
 use crate::{backup, date, gedcom, import, plugin, Store};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -100,6 +101,13 @@ enum Cmd {
     AddParents {
         user: String,
         child: i64,
+    },
+    StartFamily {
+        user: String,
+        origin: Origin,
+        role: Option<Role>,
+        #[serde(default)]
+        name: String,
     },
     AttachChild {
         user: String,
@@ -393,6 +401,9 @@ impl App {
             Cmd::FillPartner { user, couple, first, name } => js(s.fill_partner(&user, couple, first, &name)?),
             Cmd::AddChild { user, couple, name, sex } => js(s.add_child(&user, couple, &name, &sex)?),
             Cmd::AddParents { user, child } => js(s.add_parents(&user, child)?),
+            Cmd::StartFamily { user, origin, role, name } => {
+                js(s.start_family(&user, origin, role.map(|r| (r, name.as_str())))?)
+            }
             Cmd::AttachChild { user, couple, person, siblings, father_relation, mother_relation } => {
                 let relations = father_relation.as_deref().zip(mother_relation.as_deref());
                 js(s.attach_child_as(&user, couple, person, siblings, relations)?)

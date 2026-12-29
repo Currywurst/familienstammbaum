@@ -156,3 +156,28 @@ fn failed_open_keeps_the_current_file() {
     assert!(app.call("open", json!({"path": dir.path().join("fehlt.stammbaum")})).is_err());
     assert_eq!(app.call("status", json!({"user": U})).unwrap()["file"], "a");
 }
+
+/// Neue Familienseite: Vor der ersten Eingabe steht nichts in der Datei, danach alles in einem Schritt.
+#[test]
+fn start_family_creates_couple_and_person_at_once() {
+    use stammbaum_core::model::{Origin, Role};
+    let mut f = Fx::new();
+    let k = f.family();
+    let before = (f.count("couple"), f.count("person"));
+    // Clara ist eine Frau, ihr Platz ist belegt; dabei entsteht nichts.
+    refused(f.s.start_family(U, Origin::Partner(k.clara), Some((Role::Partner2, "Zu Viel"))));
+    refused(f.s.start_family(U, Origin::Partner(k.clara), Some((Role::Partner1, " "))));
+    refused(f.s.start_family(U, Origin::Partner(9999), None));
+    refused(f.s.start_family(U, Origin::Child(9999), Some((Role::Partner1, "Niemand"))));
+    assert_eq!((f.count("couple"), f.count("person")), before);
+    let c = f.s.start_family(U, Origin::Partner(k.clara), Some((Role::Partner1, "Emil Neu"))).unwrap();
+    let page = f.s.family(c).unwrap();
+    assert_eq!((page["partner1"]["name"].as_str(), page["partner1"]["sex"].as_str()), (Some("Emil Neu"), Some("M")));
+    assert_eq!(page["partner2"]["id"], k.clara);
+    let last = f.s.undo_candidate(U).unwrap().unwrap();
+    f.s.revert(U, last).unwrap();
+    assert_eq!((f.count("couple"), f.count("person")), before);
+    let up = f.s.start_family(U, Origin::Child(k.anton), Some((Role::Child, "Bruder Beispiel"))).unwrap();
+    assert_eq!(f.s.family(up).unwrap()["children"].as_array().unwrap().len(), 2);
+    assert_eq!(f.s.couple_for(k.anton).unwrap(), Some(k.couple));
+}
