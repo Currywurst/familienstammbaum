@@ -1,0 +1,43 @@
+name: Windows-Skript
+# Prüft windows/installieren.ps1 mit der Windows-PowerShell 5.1, die jedes Windows mitbringt.
+on:
+  push:
+    paths: [windows/**, .github/workflows/skript.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  skript:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    env:
+      FAMILIENSTAMMBAUM_STILL: '1'
+      ADRESSE: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/windows/installieren.ps1
+    steps:
+      - name: App-Steuerung an, Skript muss ohne Installation aufhören
+        run: |
+          $k = 'HKLM:\SYSTEM\CurrentControlSet\Control\CI\Policy'
+          if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null }
+          $alt = (Get-ItemProperty $k).VerifiedAndReputablePolicyState
+          Set-ItemProperty $k VerifiedAndReputablePolicyState 1 -Type DWord
+          $aus = '' | powershell -NoProfile -Command "irm $env:ADRESSE | iex" 6>&1 | Out-String
+          $aus
+          if ($null -eq $alt) { Remove-ItemProperty $k VerifiedAndReputablePolicyState } else { Set-ItemProperty $k VerifiedAndReputablePolicyState $alt -Type DWord }
+          if ($aus -notmatch 'noch an') { throw 'Hinweis fehlt' }
+          if (Test-Path "$env:LOCALAPPDATA\Familienstammbaum") { throw 'Trotzdem installiert' }
+      - name: Installieren, PowerShell eingeschränkt wie bei eingeschalteter App-Steuerung
+        run: |
+          $aus = powershell -NoProfile -Command "`$ExecutionContext.SessionState.LanguageMode = 'ConstrainedLanguage'; irm $env:ADRESSE | iex" 6>&1 | Out-String
+          $aus
+          if ($aus -notmatch 'Fertig') { throw 'Eingeschränkt nicht installiert' }
+      - name: Installieren, gewöhnliche PowerShell
+        run: |
+          $aus = powershell -NoProfile -Command "irm $env:ADRESSE | iex" 6>&1 | Out-String
+          $aus
+          if ($aus -notmatch 'Fertig') { throw 'Nicht installiert' }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Familienstammbaum\*.exe" | Where-Object Name -ne 'uninstall.exe'
+          if (-not $exe) { throw 'Programm fehlt' }
+          "$($exe.Name) $($exe.VersionInfo.ProductVersion)"
+          if (Get-ChildItem "$env:TEMP\*_x64-setup.exe") { throw 'Installationsprogramm nicht aufgeräumt' }
