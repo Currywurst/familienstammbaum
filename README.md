@@ -30,6 +30,14 @@ Blockiert die „Intelligente App-Steuerung“ von Windows 11 das Programm, hilf
 irm https://raw.githubusercontent.com/Currywurst/familienstammbaum/main/windows/installieren.ps1 | iex
 ```
 
+Oder ohne PowerShell vorher zu öffnen: Windows-Taste + R drücken, diese Zeile einfügen und Eingabetaste drücken:
+
+```text
+powershell -NoExit -Command "irm https://raw.githubusercontent.com/Currywurst/familienstammbaum/main/windows/installieren.ps1 | iex"
+```
+
+Beide Zeilen führen das Skript direkt von GitHub aus und holen immer die neueste Ausgabe, auch für spätere Updates.
+
 Ist die App-Steuerung an, öffnet das [Skript](windows/installieren.ps1) die passende Einstellung. Ausschalten musst du sie selbst. Danach lädt es die neueste Ausgabe, prüft sie und startet die Installation. Administratorrechte braucht es nicht.
 
 Ohne App-Steuerung sperrt Windows auch andere unbekannte Programme nicht mehr von vornherein. Der Virenschutz läuft weiter. Ausnahmen für einzelne Programme [bietet Windows nicht](https://support.microsoft.com/de-de/windows/smart-app-control-frequently-asked-questions-285ea03d-fa88-4d56-882e-6698afdb7003).
