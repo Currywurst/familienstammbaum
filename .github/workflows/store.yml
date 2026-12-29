@@ -3,7 +3,6 @@ name: Store
 # Die Kennungen (STORE_NAME, STORE_HERAUSGEBER, STORE_ANZEIGE, STORE_HERAUSGEBERNAME) sind öffentlich und stehen als Variablen im Projekt.
 on:
   push:
-    tags: ['v*']
     branches: [store-test]
   workflow_dispatch:
 permissions:

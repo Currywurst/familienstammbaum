@@ -54,7 +54,7 @@ Das Programm fragt beim Start `latest.json` ab (abschaltbar unter Voreinst., Sta
 
 ## Microsoft Store
 
-`store.yml` baut bei jeder Marke und bei jedem Hochladen auf den Zweig `store-test` das MSIX-Paket, installiert es auf einem Windows-Rechner von GitHub, bedient es und prüft Familiendatei und Sicherungen. Das Paket ist unsigniert, der Store signiert es selbst. Hochgeladen wird es von Hand im Partner Center.
+Der Weg über den Store ruht derzeit. `store.yml` baut von Hand gestartet oder bei jedem Hochladen auf den Zweig `store-test` das MSIX-Paket, installiert es auf einem Windows-Rechner von GitHub, bedient es und prüft Familiendatei und Sicherungen. Das Paket ist unsigniert, der Store signiert es selbst. Hochgeladen wird es von Hand im Partner Center.
 
 Die Kennungen von dort („Produktidentität“) stehen als Projektvariablen `STORE_NAME`, `STORE_HERAUSGEBER`, `STORE_ANZEIGE` und `STORE_HERAUSGEBERNAME`. Sie sind nicht geheim. Fehlen sie, entsteht ein Testpaket. Der Store verlangt vorn mindestens eine 1, deshalb wird aus 0.1.3 dort 1.1.3.0.
 
