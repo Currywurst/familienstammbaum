@@ -55,7 +55,9 @@ function Install-Familienstammbaum {
     Write-Host "Lade $($datei.name) ..."
     Invoke-WebRequest $datei.browser_download_url -OutFile $ziel -UseBasicParsing
     try {
-        if ((Get-FileHash $ziel -Algorithm SHA256).Hash -ne ($datei.digest -replace '^sha256:', '')) {
+        # Get-FileHash versagt in der eingeschränkten PowerShell, certutil nicht.
+        $summe = (certutil.exe -hashfile $ziel SHA256) -replace '\s', '' | Where-Object { $_ -match '^[0-9a-f]{64}$' }
+        if ($summe -ne ($datei.digest -replace '^sha256:', '')) {
             throw 'Die Prüfsumme stimmt nicht. Die Datei ist beschädigt oder verändert, es wurde nichts installiert.'
         }
         Write-Host 'Prüfsumme stimmt. Die Installation startet.'

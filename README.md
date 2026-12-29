@@ -22,6 +22,18 @@ Dieses Projekt baut es nach: dieselbe Familienseite mit den Reitern am Rand, die
 
 Die Warnungen erscheinen, weil das Programm kein gekauftes Zertifikat hat. Neue Ausgaben meldet es beim Start selbst und installiert sie auf Wunsch.
 
+### Windows: Installation mit einem Befehl
+
+Blockiert die „Intelligente App-Steuerung“ von Windows 11 das Programm, hilft dieser Befehl. Startmenü öffnen, „PowerShell“ eintippen, öffnen, Zeile einfügen und Eingabetaste drücken:
+
+```powershell
+irm https://raw.githubusercontent.com/Currywurst/familienstammbaum/main/windows/installieren.ps1 | iex
+```
+
+Ist die App-Steuerung an, öffnet das [Skript](windows/installieren.ps1) die passende Einstellung. Ausschalten musst du sie selbst. Danach lädt es die neueste Ausgabe, prüft sie und startet die Installation. Administratorrechte braucht es nicht.
+
+Ohne App-Steuerung sperrt Windows auch andere unbekannte Programme nicht mehr von vornherein. Der Virenschutz läuft weiter. Ausnahmen für einzelne Programme [bietet Windows nicht](https://support.microsoft.com/de-de/windows/smart-app-control-frequently-asked-questions-285ea03d-fa88-4d56-882e-6698afdb7003).
+
 ## Alte Daten übernehmen
 
 1. Programm starten und „Alte Familiendatei übernehmen...“ wählen.
