@@ -163,12 +163,13 @@ test('Spaltenüberschriften', () => {
   assert.deepEqual([1, 3, 4, 5].map((n) => d.heading('anc', n)), ['Eltern', 'Urgroßeltern', '2fache Urgroßeltern', '3fache Urgroßeltern']);
 });
 test('Großer Bestand: 20000 Personen in vertretbarer Zeit', () => {
-  const x = gross(20000), t0 = performance.now();
+  const x = gross(20000), t0 = process.cpuUsage();
   x.errors({ names: true, dates: true, caps: true });
   x.duplicates();
   x.kinship(19000);
   b.report('list', x, ctx, opt('list', {}), width);
-  const ms = performance.now() - t0;
+  // Rechenzeit statt Uhr: Die anderen Prüfungen laufen gleichzeitig.
+  const t = process.cpuUsage(t0), ms = (t.user + t.system) / 1000;
   // Die Mietrechner von GitHub sind mehrfach langsamer als ein üblicher Rechner.
   assert.ok(ms < (process.env.CI ? 25000 : 8000), `${Math.round(ms)} ms`);
 });
