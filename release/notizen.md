@@ -6,4 +6,6 @@ Die Reiter am rechten Rand der Familienseite arbeiten jetzt wie im alten Program
 - Gespeichert wird erst, wenn du auf der neuen Seite etwas einträgst
 - Die Tab-Taste geht auf der Familienseite nur noch durch die Eingabefelder
 
+Außerdem passt sich die Familienseite beim Drucken jetzt sofort dem Blatt an. Bisher konnte Text fehlen, wenn der Druck sehr schnell nach dem Öffnen begann.
+
 Meldet Windows „Der Computer wurde durch Windows geschützt“: „Weitere Informationen“, dann „Trotzdem ausführen“. Sperrt die „Intelligente App-Steuerung“ die Installation, steht der Weg mit einem Befehl auf der Startseite des Projekts bei GitHub.
