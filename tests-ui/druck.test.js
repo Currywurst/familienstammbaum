@@ -173,3 +173,32 @@ test('Großer Bestand: 20000 Personen in vertretbarer Zeit', () => {
   // Die Mietrechner von GitHub sind mehrfach langsamer als ein üblicher Rechner.
   assert.ok(ms < (process.env.CI ? 25000 : 8000), `${Math.round(ms)} ms`);
 });
+
+/** Ecken eines gedrehten Blatts, etwas eingerückt gegen Rundungen. */
+const ecken = (x) => { const a = x.turn * Math.PI / 180, [c, s] = [Math.cos(a), Math.sin(a)]; return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => { const [u, v] = [i * (x.lw / 2 - 0.5), j * (x.lh / 2 - 0.5)]; return [x.cx + u * c - v * s, x.cy + u * s + v * c]; }); };
+const trifft = (A, B) => { for (const [P, Q] of [[A, B], [B, A]]) for (let i = 0; i < 4; i++) { const [p, q] = [P[i], P[(i + 1) % 4]], n = [q[1] - p[1], p[0] - q[0]], f = (l) => l.map((x) => x[0] * n[0] + x[1] * n[1]); const [a, b] = [f(P), f(Q)]; if (Math.max(...a) <= Math.min(...b) || Math.max(...b) <= Math.min(...a)) return false; } return true; };
+
+test('Stammbaum: jede Person sitzt am Baum, kein Blatt verdeckt ein anderes', () => {
+  for (const [tree, person] of [['alle', 1], ['desc', 1], ['anc', 390]]) for (const mates of [true, false]) {
+    const r = b.report('baum', db, { person }, opt('baum', { tree, mates }), width), t = r.tree;
+    assert.equal(r.pages.length, 1);
+    if (tree === 'alle' && mates) assert.deepEqual([...new Set(t.boxes.flatMap((x) => x.lines.map((l) => l.id)))].sort((x, y) => x - y), [...db.p.keys()].sort((x, y) => x - y));
+    if (tree === 'alle') assert.equal(new Set(t.boxes.map((x) => x.id)).size, t.boxes.length, 'jeder hat nur ein eigenes Blatt');
+    const e = t.boxes.map(ecken);
+    t.boxes.forEach((x, i) => {
+      assert.ok(e[i].every(([X, Y]) => X >= 0 && Y >= 0 && X <= t.w && Y <= t.h), `${x.lines[0].s} außerhalb`);
+      for (let j = i + 1; j < e.length; j++) assert.ok(!trifft(e[i], e[j]), `${tree}: ${x.lines[0].s} über ${t.boxes[j].lines[0].s}`);
+    });
+    assert.ok(t.wood.every((k) => k.pts.flat().every(Number.isFinite) && k.w > 0));
+  }
+});
+
+test('Stammbaum: Funde aus den Kirchenbüchern sind gekennzeichnet, die Notiz entscheidet', () => {
+  const p = (id, name) => ({ id, name, given: name.split(' ')[0], family: name.split(' ')[1], suffix: '', sex: 'M', birth_date: `${1780 + id * 5}`, death_date: '' });
+  const note = (person_id, text) => ({ id: person_id, person_id, couple_id: null, text });
+  const x = new Bestand({ person: [p(1, 'Alt Muster'), p(2, 'Neu Muster'), p(3, 'Da Muster'), p(4, 'Ab Muster'), p(5, 'Frei Muster')], couple: [{ id: 9, partner1: 1, partner2: null, start_date: '' }], child: [2, 3, 4, 5].map((i) => ({ id: i, couple_id: 9, person_id: i, position: i, preferred: 1 })), event: [], media: [], source: [], ignored: [], note: [note(2, 'Kirchenbuch: neu\nBelege'), note(3, 'Kirchenbuch: passt wahrscheinlich'), note(4, 'Kirchenbuch: weicht ab\nx'), note(5, 'Kirchenbuch: neulich gesehen')] });
+  const t = b.report('baum', x, { person: 1 }, opt('baum', {}), width).tree, of = (i) => t.boxes.find((k) => k.id === i);
+  assert.deepEqual([1, 2, 3, 4, 5].map((i) => of(i).lines[0].s), ['Alt Muster', '★ Neu Muster', '✓ Da Muster', '? Ab Muster', 'Frei Muster']);
+  assert.deepEqual([t.neu, of(2).neu, of(3).neu, t.wood.filter((k) => k.neu).length], [1, true, false, 1]);
+  assert.equal(b.report('baum', x, { person: 1 }, opt('baum', { marks: false }), width).tree.boxes.filter((k) => k.neu).length, 0);
+});

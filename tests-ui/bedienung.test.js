@@ -60,7 +60,7 @@ describe('Bedienung im Browser', { skip, concurrency: Math.max(1, Math.min(4, Ma
     const bad = await b.run(async () => {
       const out = [];
       const look = async (n) => { await warte(20); const m = meldung(); if (m) out.push(`${n}: ${m}`); };
-      for (const v of ['family', 'anc', 'desc', 'odt', 'kin', 'cal', 'fgs', 'list', 'lab', 'album', 'hist', 'safe']) {
+      for (const v of ['family', 'baum', 'anc', 'desc', 'odt', 'kin', 'cal', 'fgs', 'list', 'lab', 'album', 'hist', 'safe']) {
         if (v === 'album') await album({ person: st.person }); else await go(v, st.person);
         await look(v);
         if (!$('#view').textContent.trim()) out.push(`${v}: leer`);
@@ -103,6 +103,27 @@ describe('Bedienung im Browser', { skip, concurrency: Math.max(1, Math.min(4, Ma
     const q = await b.run(async () => { await setze([...document.querySelectorAll('#view input')].find((e) => e.value === '4. März 1901'), '31.2.1901'); const m = meldung(); await show(); return [m, (await data()).p.get(await id('Karl Muster')).birth_date]; });
     assert.match(q[0], /31|Datum/);
     assert.equal(q[1], '1901-03-04');
+  });
+
+  test('Stammbaum: Klick führt zur Familienseite, Ziehen und Zoomen nicht, zurück am selben Zweig', { timeout: 120000 }, async (t) => {
+    const { b, clean, digest } = await start(t);
+    const before = await digest();
+    await b.run(async () => { await go('baum', await id('Uwe Muster')); st.zoom(1); });
+    const blatt = (name) => b.run(async (n) => { const e = document.querySelector(`.baum g[data-id="${await id(n)}"]`); e.scrollIntoView({ block: 'center', inline: 'center' }); await warte(); const r = e.querySelector('text').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, name);
+    const maus = (type, x, y, buttons) => b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+    let [x, y] = await blatt('Uwe Muster');
+    await maus('mousePressed', x, y, 1); await maus('mouseMoved', x - 30, y - 30, 1); await maus('mouseMoved', x - 60, y - 40, 1); await maus('mouseReleased', x - 60, y - 40, 0);
+    assert.equal(await b.run('ruhe().then(() => st.view)'), 'baum');
+    const zoom = await b.run("printOptions('baum').zoom");
+    assert.notEqual(zoom, 'fit');
+    [x, y] = await blatt('Eva Muster');
+    await maus('mousePressed', x, y, 1); await maus('mouseReleased', x, y, 0);
+    assert.deepEqual(await b.run("ruhe().then(async () => [st.view, st.person === await id('Eva Muster')])"), ['family', true]);
+    assert.equal(await b.run("go('baum').then(() => printOptions('baum').zoom)"), zoom);
+    // „Drucken“ zeigt erst die Vorschau.
+    assert.deepEqual(await b.run('printNow().then(() => [st.view, st.preview])'), ['preview', 'baum']);
+    assert.equal(await digest(), before);
+    await clean();
   });
 
   test('Kinder: sortieren, verschieben, einfügen, abtrennen, anfügen, rückgängig', { timeout: 120000 }, async (t) => {

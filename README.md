@@ -52,6 +52,10 @@ Die alte Datei wird nur gelesen und nie verändert. Nach der Übernahme zeigt da
 
 ## Was es kann
 
+### Der gezeichnete Stammbaum
+
+Der Knopf „Baum“ zeichnet deine ganze Familie als Baum mit Stamm, Ästen und Blättern. Ein Klick auf einen Namen öffnet die Familienseite. Drucken geht auf einem Blatt, als Poster oder auf mehreren Blättern zum Zusammenkleben. Personen, deren Notiz mit „Kirchenbuch: neu“ beginnt, erscheinen in Blau.
+
 ### Tafeln, Listen und Kalender
 
 Ahnen- und Nachkommentafeln, Verwandtschaft, Familienblätter, Listen, Etiketten, Kalender und Sammelalbum.

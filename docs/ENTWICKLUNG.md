@@ -32,6 +32,7 @@ Dateien der Oberfläche, klassische Skripte in einem gemeinsamen Namensraum:
 |---|---|
 | `daten.js` | Bestand im Speicher: Verwandtschaft, Namen, Daten, Fehlersuche, Dubletten |
 | `druck.js`, `berichte.js` | Tafeln, Listen, Etiketten, Kalender, Album: Berechnung der Seiten, ohne Bildschirm |
+| `baum.js` | der gezeichnete Stammbaum: wer an welchem Ast sitzt, Lage der Blätter und Äste |
 | `app.js` | Familienseite, Dialoge, Menü, Verlauf, Sicherung |
 | `dokumente.js` | Ansichten der Dokumente, Druckvorschau, Inhalt und Format, Stapeldruck |
 | `dialoge.js` | Suchen, Fehler, Verbinden, Kopieren, Album, Quellen, Voreinstellungen |

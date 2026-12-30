@@ -1,13 +1,11 @@
-Neu: Ein KI-Programm wie Claude kann Fragen zu deiner Familiendatei beantworten, zum Beispiel „Wer hatte die meisten Söhne?“.
+Neu: Das Programm zeichnet deine Familie als richtigen Baum mit Stamm, Ästen und Blättern. Dafür gibt es oben den Knopf „Baum“.
 
-- Ab Werk ausgeschaltet. Einschalten im Menü „Voreinst.“ unter „KI-Anbindung...“, dort auch „Verbinden...“
-- Die KI kann nur lesen und nichts ändern
-- Was sie liest, geht an ihren Anbieter. Lebende Personen und Notizen bleiben verborgen, bis du sie eigens freigibst. Adressen, Telefonnummern und medizinische Angaben gibt das Programm nie heraus
+- Ein Klick auf einen Namen öffnet die Familienseite
+- Ziehen verschiebt den Baum, die Lupen oder zwei Finger vergrößern ihn
+- Zur Auswahl stehen alle Personen, nur die Vorfahren oder nur die Nachkommen
+- Der Baum lässt sich drucken: auf einem Blatt, als Poster oder auf mehreren Blättern zum Zusammenkleben
+- Äste ohne Namen fassen Familien nur zusammen, sie bedeuten keine Verwandtschaft
 
-Näher am alten Programm:
-
-- Bei einem neuen Kind ergänzt das Programm den Nachnamen des Vaters schon beim Tippen
-- Das Geschlecht trägt es ein, wenn der Vorname in deiner Datei bisher nur bei Frauen oder nur bei Männern vorkommt
-- Die Fußzeile zeigt Eltern, Kinder und Ehepartner der Person, in deren Feld du bist
+Funde aus Kirchenbüchern lassen sich kennzeichnen: Beginnt die Notiz einer Person mit „Kirchenbuch: neu“, erscheint sie im Baum blau mit Stern und auf der Familienseite in blauer Schrift. „Kirchenbuch: passt“ ergibt einen Haken, „Kirchenbuch: weicht ab“ ein Fragezeichen. Wer die Zeile löscht, entfernt die Kennzeichnung.
 
 Meldet Windows „Der Computer wurde durch Windows geschützt“: „Weitere Informationen“, dann „Trotzdem ausführen“. Sperrt die „Intelligente App-Steuerung“ die Installation, steht der Weg mit einem Befehl auf der Startseite des Projekts bei GitHub.

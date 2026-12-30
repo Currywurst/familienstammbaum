@@ -1,6 +1,6 @@
 'use strict';
 // Ansichten und Druck der Dokumente: Seiten zeichnen, Inhalt und Format einstellen, Stapeldruck.
-/* global st, h, svg, btn, call, act, store, dialog, toast, guard, show, go, familyOf, T, $, pending, pickPerson, needUser, mediaUrl, views, report, stack, DEFAULTS, COMMON, LABELS, BOX, LIST_FORMATS, DOC_NAMES, COLORS, FONTS, PAPER, READABLE, NAME_FORMATS, HOUSE_FORMATS, MONTHS, touches, linkTouches, font, lead, sheet, Bestand, autoTitle, household */
+/* global st, h, svg, btn, call, act, store, dialog, toast, guard, show, go, familyOf, T, $, pending, pickPerson, needUser, mediaUrl, views, report, stack, DEFAULTS, COMMON, LABELS, BOX, LIST_FORMATS, DOC_NAMES, COLORS, FONTS, PAPER, READABLE, NAME_FORMATS, HOUSE_FORMATS, MONTHS, touches, linkTouches, font, lead, sheet, Bestand, autoTitle, household, familyOf */
 
 /** Aktueller Bestand; nach jeder Änderung frisch gelesen. */
 async function data() {
@@ -89,7 +89,49 @@ const words = (x, y, s, f, more = {}) => svg('text', { x, y, 'font-size': f.s, '
 const picArt = (db, m, x, y, w, ht) => svg('image', { href: db.pics.get(m.id) || '', x, y, width: w, height: ht, preserveAspectRatio: 'xMidYMid meet' });
 const owner = (id) => (id ? { 'data-id': id } : {});
 
+/** Der gezeichnete Stammbaum. Grün ist der Bestand, blau, was aus den Kirchenbüchern neu dazukam. */
+const HOLZ = { alt: '#7a5230', neu: '#2f6fc4', laub: '#e4f0d4', blatt: '#f4faea', rand: '#6b8f3c', blattNeu: '#dbe9fb', randNeu: '#1f5fbf' };
+function drawBaum(db, t, p, o) {
+  const g = svg('svg', { viewBox: `${p.x} ${p.y} ${p.w} ${p.h}`, class: 'baum' }), near = (b, by) => touches({ x: b.x - by, y: b.y - by, w: b.w + 2 * by, h: b.h + 2 * by }, p);
+  // Laub: ein breiter heller Streifen unter jedem Ast und eine Wolke um jedes Blatt ergeben zusammen die Krone.
+  const cut = { x: p.x - 60, y: p.y - 60, w: p.w + 120, h: p.h + 120 }, wide = { x: p.x - t.laub, y: p.y - t.laub, w: p.w + 2 * t.laub, h: p.h + 2 * t.laub };
+  g.append(svg('g', { transform: `translate(${t.ox} ${t.oy})`, fill: 'none', stroke: HOLZ.laub, 'stroke-width': t.laub, 'stroke-linecap': 'round' }, ...t.wood.filter((k, i) => linkTouches(t.links[i], wide)).map((k) => svg('path', { d: k.d, 'stroke-width': Math.min(t.laub, 60 + Math.hypot(...k.pts[0]) * 0.6) }))));
+  for (const b of t.boxes) if (near(b, 80)) g.append(svg('ellipse', { cx: b.cx, cy: b.cy, rx: b.lw / 2 + 62, ry: b.lh / 2 + 56, transform: `rotate(${b.turn} ${b.cx} ${b.cy})`, fill: HOLZ.laub }));
+  const w = t.trunk / 2, x = t.ox, y = t.oy, f = t.foot;
+  g.append(svg('path', { d: `M${x - w * 6} ${y + f + 12}Q${x} ${y + f - 26} ${x + w * 6} ${y + f + 12}Z`, fill: '#a9c283' }),
+    svg('path', { d: `M${x - w} ${y - 2}C${x - w * 0.8} ${y + f * 0.6} ${x - w * 1.1} ${y + f * 0.85} ${x - w * 2.6} ${y + f}Q${x - w * 1.3} ${y + f - w * 0.35} ${x - w * 0.7} ${y + f + 6}Q${x} ${y + f - w * 0.5} ${x + w * 0.8} ${y + f + 6}Q${x + w * 1.4} ${y + f - w * 0.35} ${x + w * 2.6} ${y + f}C${x + w * 1.1} ${y + f * 0.85} ${x + w * 0.8} ${y + f * 0.6} ${x + w} ${y - 2}Z`, fill: HOLZ.alt }),
+    svg('circle', { cx: x, cy: y, r: w, fill: HOLZ.alt }));
+  // Zeichenerklärung neben dem Stamm, damit sie auch auf dem Papier steht.
+  if (t.neu && o.marks) [['★ blau: neu aus den Kirchenbüchern', HOLZ.randNeu], ['✓ im Kirchenbuch gefunden', '#000'], ['? weicht ab, bitte prüfen', '#000']].forEach(([s, fill], i) => {
+    const z = Math.max(8, w * 0.42);
+    g.append(words(x + w * 3, y + f - z * (3.6 - i * 1.35), s, { ...font(o, 'name'), s: z }, { fill }));
+  });
+  const wood = svg('g', { transform: `translate(${x} ${y})`, fill: 'none', 'stroke-linecap': 'round' });
+  // Dicke Äste zuerst, neue Zweige obenauf, damit ihre Farbe zu sehen bleibt.
+  t.wood.map((k, i) => [k, t.links[i]]).sort((a, b) => a[0].neu - b[0].neu || b[0].w - a[0].w).forEach(([k, l]) => { if (linkTouches(l, cut)) wood.append(svg('path', { d: k.d, stroke: k.neu ? HOLZ.neu : HOLZ.alt, 'stroke-width': k.neu ? Math.max(2.2, k.w) : k.w })); });
+  g.append(wood);
+  for (const b of t.boxes) {
+    if (!near(b, 0)) continue;
+    const X = -b.lw / 2, Y = -b.lh / 2, W = b.lw, H = b.lh, k = Math.min(9, H / 2);
+    // Blattform: zwei runde, zwei spitze Ecken.
+    const e = svg('g', { ...owner(b.id), transform: `translate(${b.cx} ${b.cy}) rotate(${b.turn})`, ...(b.neu ? { class: 'neu' } : {}) },
+      svg('path', { d: `M${X} ${Y + k}Q${X} ${Y} ${X + k} ${Y}H${X + W}V${Y + H - k}Q${X + W} ${Y + H} ${X + W - k} ${Y + H}H${X}Z`, fill: b.neu ? HOLZ.blattNeu : HOLZ.blatt, stroke: b.neu ? HOLZ.randNeu : HOLZ.rand, 'stroke-width': b.neu ? 1.4 : 0.8 }));
+    let z = Y + 2;
+    for (const l of b.lines) {
+      const neu = o.marks && db.fund(l.id) === 'neu';
+      e.append(words(0, z + l.st.s * 0.95, l.s, l.st, { 'text-anchor': 'middle', ...owner(l.id), ...(neu ? { fill: '#123f86' } : {}) }));
+      z += lead(l.st);
+    }
+    e.append(svg('title', {}, `${b.lines.map((l) => l.s).join('\n')}\n\nKlick: Familienseite`));
+    g.append(e);
+  }
+  return g;
+}
+/** Zeichenerklärung zum Stammbaum. */
+const legende = (t, o) => (t.neu && o.marks ? h('span', { className: 'leg' }, h('i', { style: `background:${HOLZ.blatt};border-color:${HOLZ.rand}` }), 'Bestand', h('i', { style: `background:${HOLZ.blattNeu};border-color:${HOLZ.randNeu}` }), `★ neu aus den Kirchenbüchern (${t.neu})`, h('b', {}, '✓'), 'im Kirchenbuch gefunden', h('b', {}, '?'), 'weicht ab, bitte prüfen') : null);
+const HINWEIS = 'Klick auf ein Blatt: Familienseite · Ziehen: verschieben · Äste ohne Namen fassen Familien nur zusammen';
 function drawTile(db, t, p, o) {
+  if (t.art === 'baum') return drawBaum(db, t, p, o);
   const g = svg('svg', { viewBox: `${p.x} ${p.y} ${p.w} ${p.h}` }), head = font(o, 'head'), name = font(o, 'name'), text = font(o, 'text');
   if (o.mode === 'many' && o.border !== 'kein') g.append(svg('g', { transform: 'translate(2 2)' }, ...borderArt(t.w - 4, t.h - 4, o)));
   for (const c of t.cols) if (touches({ x: c.x - 100, y: c.y - 14, w: 204, h: 18 }, p)) {
@@ -206,28 +248,70 @@ async function documentView(kind, panel) {
   const LIMIT = 400, count = Math.min(r.pages.length, st.allPages ? Infinity : LIMIT);
   const bodies = kind === 'family' ? [await familySheet(r)] : null;
   const pages = Array.from({ length: count }, (_, i) => sheetOf(db, r, o, i, o.firstNo + i, bodies ? bodies[i] : drawBody(db, r, o, i)));
-  const small = r.tree && r.font < READABLE;
-  const zoom = o.zoom === 'fit' ? fitZoom(r, panel ? 392 : 60) : Number(o.zoom);
+  const baum = kind === 'baum';
+  const small = r.tree && r.font < READABLE && (!baum || panel);
+  let zoom = o.zoom === 'fit' ? (baum && !panel ? Math.min(fitZoom(r, 60), Math.max(0.1, ($('#view').clientHeight - 125) / (r.ph * 96 / 25.4))) : fitZoom(r, panel ? 392 : 60)) : Number(o.zoom);
   const zoomBox = h('select', { 'aria-label': 'Zoom', style: 'width:200px', onchange: guard((e) => set({ zoom: e.target.value })) }, ZOOMS.map(([v, tx]) => h('option', { value: v, selected: v === String(o.zoom) }, tx)));
-  const step = (d) => { const list = ZOOMS.slice(1).map(([v]) => Number(v)); const next = d > 0 ? list.find((v) => v > zoom + 0.01) : list.findLast((v) => v < zoom - 0.01); return next && set({ zoom: String(next) }); };
+  const frei = h('option', { value: 'frei', hidden: true });
+  zoomBox.append(frei);
+  if (baum && !ZOOMS.some(([v]) => v === String(o.zoom))) { frei.textContent = `${Math.round(zoom * 100)} %`; frei.hidden = false; frei.selected = true; }
+  // Der Stammbaum wird stufenlos vergrößert, ohne ihn neu zu zeichnen.
+  const near = (k, x, y) => {
+    const v = $('#view'), b = box.getBoundingClientRect(), a = v.getBoundingClientRect(), old = zoom;
+    const [cx, cy] = [x ?? a.left + v.clientWidth / 2, y ?? a.top + v.clientHeight / 2], [px, py] = [(cx - b.left) / old, (cy - b.top) / old];
+    zoom = Math.max(0.1, Math.min(MAXZOOM, k));
+    look.replaceWith(look = paperStyle(r, zoom));
+    const c = box.getBoundingClientRect();
+    v.scrollBy(c.left + px * zoom - cx, c.top + py * zoom - cy);
+    saveOptions(kind, { ...printOptions(kind), zoom: String(Math.round(zoom * 1000) / 1000) });
+    frei.hidden = false;
+    frei.textContent = `${Math.round(zoom * 100)} %`;
+    zoomBox.value = 'frei';
+  };
+  let look = paperStyle(r, zoom);
+  const step = (d) => { if (baum) return near(zoom * (d > 0 ? 1.5 : 1 / 1.5)); const list = ZOOMS.slice(1).map(([v]) => Number(v)); const next = d > 0 ? list.find((v) => v > zoom + 0.01) : list.findLast((v) => v < zoom - 0.01); return next && set({ zoom: String(next) }); };
   const month = kind === 'cal' && !panel ? [btn('Voriger Monat', () => shiftMonth(-1)), btn('Nächster Monat', () => shiftMonth(1))] : [];
   const listKind = kind === 'list' && !panel ? h('select', { 'aria-label': 'Listenformat', style: 'width:auto', onchange: guard((e) => set({ format: e.target.value })) }, Object.entries(LIST_FORMATS).map(([k, t]) => h('option', { value: k, selected: k === o.format }, t))) : null;
-  const bar = h('div', { className: 'row noprint' }, h('span', {}, `${r.pages.length} ${r.pages.length === 1 ? 'Seite' : 'Seiten'}${r.note ? ` · ${r.note}` : ''}`), listKind, month, h('span', { style: 'margin-left:auto' }, 'Zoom:'), h('button', { type: 'button', className: 'klein', title: 'Verkleinern', 'aria-label': 'Verkleinern', onclick: guard(() => step(-1)) }, '−'), zoomBox, h('button', { type: 'button', className: 'klein', title: 'Vergrößern', 'aria-label': 'Vergrößern', onclick: guard(() => step(1)) }, '+'));
-  const warn = wrong ? h('div', { className: 'warn noprint', role: 'status' }, wrong) : small ? h('div', { className: 'warn noprint', role: 'status' }, 'Für diese Menge ist auf einer Seite nicht genug Platz, die Schrift wird sehr klein.', h('div', { className: 'row' }, btn('Mehrere Seiten', () => set({ mode: 'many' })), btn('Weniger Generationen', () => set({ gens: Math.max(1, Math.min(o.gens, Math.max(...r.tree.boxes.map((b) => b.d || 0), o.gens)) - 1) })))) : null;
+  const which = baum && !panel ? h('select', { 'aria-label': 'Welcher Baum', style: 'width:auto', onchange: guard((e) => set({ tree: e.target.value, zoom: 'fit' })) }, BAUM_ARTEN(db).map(([k, t]) => h('option', { value: k, selected: k === o.tree }, t))) : null;
+  const bar = h('div', { className: `row noprint${baum && !panel ? ' fest' : ''}` }, baum && !panel ? null : h('span', {}, `${r.pages.length} ${r.pages.length === 1 ? 'Seite' : 'Seiten'}${r.note ? ` · ${r.note}` : ''}`), which, baum ? legende(r.tree, o) : null, baum && !panel ? h('span', { className: 'leg klein-text' }, HINWEIS) : null, listKind, month, h('span', { style: 'margin-left:auto' }, 'Zoom:'), h('button', { type: 'button', className: 'klein', title: 'Verkleinern', 'aria-label': 'Verkleinern', onclick: guard(() => step(-1)) }, '−'), zoomBox, h('button', { type: 'button', className: 'klein', title: 'Vergrößern', 'aria-label': 'Vergrößern', onclick: guard(() => step(1)) }, '+'));
+  const warn = wrong ? h('div', { className: 'warn noprint', role: 'status' }, wrong) : small ? h('div', { className: 'warn noprint', role: 'status' }, 'Für diese Menge ist auf einer Seite nicht genug Platz, die Schrift wird sehr klein.', h('div', { className: 'row' }, btn('Mehrere Seiten', () => set({ mode: 'many' })), baum ? null : btn('Weniger Generationen', () => set({ gens: Math.max(1, Math.min(o.gens, Math.max(...r.tree.boxes.map((b) => b.d || 0), o.gens)) - 1) })))) : null;
   // Am Bildschirm ist die Tafel wie im alten Programm ein Stück, mit gepunkteten Seitengrenzen. Gedruckt werden die Seiten.
   const tiled = r.tree && r.pages.length > 1 && !panel;
   const size = r.tree ? [r.tree.w, r.tree.h].map((x) => (x * r.scale / 72 * 2.54).toFixed(1).replace('.', ',')) : null;
-  st.info = [wrong ? '' : r.title || DOC_NAMES[kind], r.tree ? `Generationen: ${r.tree.gens}` : `Seiten: ${r.pages.length}`, size && `Größe: ${size.join(' x ')} cm`].filter(Boolean);
+  st.info = baum ? [`Personen: ${r.tree.people}`, `Generationen: ${r.tree.gens}`] : [wrong ? '' : r.title || DOC_NAMES[kind], r.tree ? `Generationen: ${r.tree.gens}` : `Seiten: ${r.pages.length}`, size && `Größe: ${size.join(' x ')} cm`].filter(Boolean);
   st.zoom = (d) => step(d);
   const box = h('div', { className: `pgs${tiled ? ' tafel' : ''}` }, tiled ? wholeTree(db, r, o) : null, pages, count < r.pages.length ? h('div', { className: 'warn' }, `Gezeigt werden ${count} von ${r.pages.length} Seiten.`, btn('Alle Seiten zeigen', () => { st.allPages = true; return show(); })) : null);
-  box.addEventListener('click', (e) => { const id = Number(e.target.closest('[data-id]')?.dataset.id); if (id && kind !== 'family') { st.person = kind === 'anc' || kind === 'desc' || kind === 'odt' || kind === 'kin' ? st.person : id; st.marked = id; mark(box, id); } });
-  box.addEventListener('dblclick', guard(async (e) => { const id = Number(e.target.closest('[data-id]')?.dataset.id); if (id && kind !== 'family') await familyOf({ id }); }));
+  box.addEventListener('click', (e) => { const id = Number(e.target.closest('[data-id]')?.dataset.id); if (id && !baum && kind !== 'family') { st.person = kind === 'anc' || kind === 'desc' || kind === 'odt' || kind === 'kin' ? st.person : id; st.marked = id; mark(box, id); } });
+  if (baum) steuern(box, near, () => zoom);
+  else box.addEventListener('dblclick', guard(async (e) => { const id = Number(e.target.closest('[data-id]')?.dataset.id); if (id && kind !== 'family') await familyOf({ id }); }));
   const main = h('div', { className: 'pvp' }, bar, warn, box);
-  if (!panel) return h('div', { className: 'doc' }, main, paperStyle(r, zoom));
+  if (!panel) return h('div', { className: 'doc' }, main, look);
   return h('div', { className: 'pv' }, h('div', { className: 'pvo noprint' }, h('h1', {}, `Druckvorschau ${DOC_NAMES[kind]}`), r.title && h('div', {}, r.title),
     h('div', { className: 'row' }, btn('Drucken...', printPages, true), btn('Schließen', () => go(kind === 'book' ? 'album' : kind))),
     OPTS[kind].map((g) => { const G = GROUPS[g], c = G.panel ? G.panel(kind, o, set, db) : G.body(kind, o, set, db); return c && h('fieldset', {}, h('legend', {}, plainTitle(G, kind)), c); })),
-  main, paperStyle(r, zoom));
+  main, look);
+}
+const MAXZOOM = 40;
+const BAUM_ARTEN = (db) => { const p = db.p.get(st.person), n = p ? db.name(p) : ''; return [['alle', 'Alle Personen'], ...(p ? [['desc', `Nachkommen von ${n}`], ['anc', `Vorfahren von ${n}`]] : [])]; };
+/** Stammbaum mit der Maus: ziehen verschiebt, Rad mit Strg oder zwei Finger vergrößern, ein Klick auf ein Blatt öffnet die Familienseite. */
+function steuern(box, near, zoom) {
+  const v = $('#view');
+  let from = null, moved = false;
+  box.addEventListener('pointerdown', (e) => { if (e.button) return; from = [e.clientX, e.clientY, v.scrollLeft, v.scrollTop]; moved = false; });
+  box.addEventListener('pointermove', (e) => {
+    if (!from || !(e.buttons & 1)) { from = null; return; }
+    const [dx, dy] = [e.clientX - from[0], e.clientY - from[1]];
+    if (!moved && Math.hypot(dx, dy) < 5) return;
+    if (!moved) { moved = true; box.setPointerCapture(e.pointerId); }
+    v.scrollTo(from[2] - dx, from[3] - dy);
+  });
+  box.addEventListener('pointerup', () => { from = null; });
+  box.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); near(zoom() * Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) / 120), e.clientX, e.clientY); }, { passive: false });
+  // Safari und das Programm auf dem Mac melden zwei Finger als Geste.
+  let start = 1;
+  box.addEventListener('gesturestart', (e) => { e.preventDefault(); start = zoom(); });
+  box.addEventListener('gesturechange', (e) => { e.preventDefault(); near(start * e.scale, e.clientX, e.clientY); });
+  box.addEventListener('click', guard(async (e) => { const id = Number(e.target.closest('[data-id]')?.dataset.id); if (id && !moved) await familyOf({ id }); }));
 }
 const mark = (box, id) => box.querySelectorAll('[data-id]').forEach((e) => e.classList.toggle('mark', Number(e.dataset.id) === id));
 function shiftMonth(d) {
@@ -239,13 +323,14 @@ function shiftMonth(d) {
 }
 
 // ---- Drucken ----
-const DOCS = ['anc', 'desc', 'odt', 'kin', 'cal', 'fgs', 'list', 'lab'];
+const DOCS = ['anc', 'desc', 'baum', 'odt', 'kin', 'cal', 'fgs', 'list', 'lab'];
 const docKind = () => (st.view === 'preview' ? st.preview : st.view === 'album' ? 'book' : DOCS.includes(st.view) || st.view === 'family' ? st.view : null);
 async function openPreview(kind = docKind()) {
   await pending;
   if (!kind) { st.paper = [210, 297]; return printPages(); }
   if (st.view === 'preview' && st.preview === kind) return undefined;
   if (st.person === null && ['anc', 'desc', 'odt', 'kin'].includes(kind)) throw 'Bitte zuerst eine Person auswählen.';
+  if (kind === 'baum') saveOptions(kind, { ...printOptions(kind), zoom: 'fit' });
   st.preview = kind;
   st.view = 'preview';
   return show();
@@ -260,7 +345,7 @@ async function printPages() {
 /** „Drucken“: druckt das Dokument der Ansicht; das Album und Listen ohne Seiten gehen über die Vorschau. */
 async function printNow() {
   await pending;
-  if (st.view === 'family' || st.view === 'album') await openPreview();
+  if (['family', 'album', 'baum'].includes(st.view)) { await openPreview(); if (st.preview === 'baum') return; }
   // Erst zeichnen lassen: der Maßstab der Seite wird im nächsten Bild gesetzt.
   await new Promise((r) => setTimeout(r, 80));
   await printPages();
@@ -355,6 +440,10 @@ const GROUPS = {
         kind === 'fgs' ? h('fieldset', {}, h('legend', {}, 'Informationen zum Ersteller'), [['creator', 'Name:'], ['creator2', 'Adresse:'], ['creator3', ''], ['creator4', ''], ['phone', 'Telefon:'], ['date', 'Datum:']].map(([k, t]) => line(t, o[k], (v) => set({ [k]: v })))) : null];
     },
   },
+  baum: {
+    title: 'Welcher Stammbaum',
+    body: (kind, o, set, db) => [radios('tree', BAUM_ARTEN(db), o.tree, (v) => set({ tree: v })), check('Ehepartner mit auf das Blatt schreiben', o.mates, (v) => set({ mates: v })), check('Funde aus den Kirchenbüchern kennzeichnen', o.marks, (v) => set({ marks: v }))],
+  },
   gens: {
     title: 'Anzahl der anzuzeigenden Generationen',
     body: (kind, o, set) => (kind === 'kin' ? [check('Größe der Verwandtschaftsliste begrenzen auf:', o.limit, (v) => set({ limit: v })), ['up', 'down', 'cousins'].map((k, i) => line(['Generationen von Vorfahren:', 'Generationen von Nachkommen:', 'Grad der Vettern/Kusinen:'][i], o[k], (v) => set({ [k]: whole(v, 0, 99, 'Anzahl') })))] : line('Anzahl der Generationen:', o.gens, (v) => set({ gens: whole(v, 1, kind === 'odt' ? 250 : 99, 'Anzahl der Generationen') }))),
@@ -382,6 +471,7 @@ const GROUPS = {
       const tail = () => [check('Tafel zentriert', o.center, (v) => set({ center: v })), check('Alle Kästchen gleich groß', o.same, (v) => set({ same: v }))];
       return {
         anc: () => [fs('Typ', pages()), fs('Verbindungen', radios('link', [['abgetrennt', 'Abgetrennt', 't-abgetrennt'], ['überlappend', 'Überlappend', 't-ueberlappend'], ['angrenzend', 'Angrenzend', 't-angrenzend']], o.link, (v) => set({ link: v }))), fs('Layout', radios('lay', [['perfekt', 'Perfekt', 't-perfekt'], ['enger', 'Enger', 't-enger'], ['gedrängt', 'Gedrängt', 't-gedraengt']], o.layout, (v) => set({ layout: v }))), tail()],
+        baum: () => [pages(), check('Baum zentriert', o.center, (v) => set({ center: v }))],
         desc: () => [fs('Typ', pages(), radios('nw', [['', 'Normale Breite'], ['1', 'Reduzierte Breite']], o.narrow ? '1' : '', (v) => set({ narrow: !!v }))), fs('Layout', radios('lay', [['automatisch', 'Automatisch', 't-automatisch'], ['horizontal', 'Horizontal', 't-horizontal'], ['einspaltig', 'Einspaltig', 't-einspaltig']], o.layout, (v) => set({ layout: v }))), tail()],
         odt: () => [line('Einrückung mit folgendem Zeichen:', o.indent, (v) => set({ indent: v.slice(0, 1) })), line('Einrückung jeder Generation durch (in cm):', komma(o.indentCm), (v) => set({ indentCm: real(v, 0, 10, 'Einrückung') })), check('Generationsnummern vor jedem Namen eines Nachkommen', o.numbers, (v) => set({ numbers: v })), line('Anfangs-Generationsnummer:', o.firstGen, (v) => set({ firstGen: whole(v, 0, 999, 'Generationsnummer') })), line('Maximale Höhe (in Reihen) für jede Person (0 = beliebig):', o.maxLines, (v) => set({ maxLines: whole(v, 0, 99, 'Höhe') })), line('Anzahl von leeren Zeilen zwischen Personen:', o.blankLines, (v) => set({ blankLines: whole(v, 0, 9, 'Leere Zeilen') }))],
         list: () => radios('format', Object.entries(LIST_FORMATS), o.format, (v) => set({ format: v })),
@@ -406,7 +496,7 @@ const GROUPS = {
   fonts: {
     title: 'Textschrift/-größe/-stil',
     body: (kind, o, set) => {
-      const keys = { anc: ['title', 'foot', 'page', 'head', 'name', 'text'], desc: ['title', 'foot', 'page', 'head', 'name', 'text'], odt: ['title', 'foot', 'page', 'name', 'text'], lab: ['name', 'text'], book: ['title', 'foot', 'page', 'text'], fgs: ['title', 'foot', 'page', 'name', 'text'] }[kind] || ['title', 'foot', 'page', 'head', 'text'];
+      const keys = { anc: ['title', 'foot', 'page', 'head', 'name', 'text'], desc: ['title', 'foot', 'page', 'head', 'name', 'text'], baum: ['title', 'foot', 'page', 'name', 'text'], odt: ['title', 'foot', 'page', 'name', 'text'], lab: ['name', 'text'], book: ['title', 'foot', 'page', 'text'], fgs: ['title', 'foot', 'page', 'name', 'text'] }[kind] || ['title', 'foot', 'page', 'head', 'text'];
       st.fontKey = keys.includes(st.fontKey) ? st.fontKey : keys[0];
       const k = st.fontKey, f = font(o, k), put = (c) => set({ fonts: { ...o.fonts, [k]: { ...o.fonts?.[k], ...c } } });
       const tree = kind === 'anc' || kind === 'desc', align = tree ? ['title', 'name', 'text'].includes(k) : k === 'title';
@@ -426,6 +516,7 @@ const GROUPS = {
 };
 const OPTS = {
   anc: ['items', 'gens', 'options', 'format', 'width', 'title', 'style', 'fonts', 'page'], desc: ['items', 'line', 'gens', 'options', 'format', 'width', 'title', 'style', 'fonts', 'page'],
+  baum: ['baum', 'format', 'title', 'style', 'fonts', 'page'],
   odt: ['items', 'line', 'gens', 'options', 'format', 'title', 'style', 'fonts', 'page'], kin: ['items', 'people', 'gens', 'options', 'sort', 'title', 'style', 'fonts', 'page'],
   cal: ['calItems', 'people', 'title', 'style', 'fonts', 'page'], fgs: ['items', 'options', 'width', 'title', 'style', 'fonts', 'page'], list: ['format', 'items', 'people', 'options', 'width', 'sort', 'title', 'style', 'fonts', 'page'],
   lab: ['format', 'items', 'people', 'options', 'width', 'sort', 'style', 'fonts'], book: ['format', 'options', 'sort', 'title', 'style', 'fonts', 'page'], family: ['title', 'page'],

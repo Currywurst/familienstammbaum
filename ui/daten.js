@@ -97,6 +97,9 @@ class Bestand {
       this[k] = group(t[k], 'person_id');
       this[`${k}C`] = group(t[k], 'couple_id');
     }
+    // Funde aus den Kirchenbüchern: Die Notiz beginnt mit „Kirchenbuch: …“. Wird sie gelöscht oder geändert, ist auch die Kennzeichnung weg.
+    this.funde = new Map();
+    for (const n of t.note) { const m = n.person_id && /^Kirchenbuch: (neu|passt wahrscheinlich|passt|weicht ab)\s*(\n|$)/.exec(n.text); if (m) this.funde.set(n.person_id, { neu: 'neu', passt: 'da', 'passt wahrscheinlich': 'wahr', 'weicht ab': 'ab' }[m[1]]); }
     this.ignored = new Set(t.ignored.map((x) => `${x.person_id}:${x.code}`));
   }
   date(iso) { return dateText(iso, this.settings); }
@@ -124,6 +127,8 @@ class Bestand {
     const l = this.up.get(id)?.[0], c = l && this.c.get(l.couple_id);
     return c ? { father: all || !l.hide_father ? c.partner1 : null, mother: all || !l.hide_mother ? c.partner2 : null, couple: c, link: l } : { father: null, mother: null };
   }
+  /** Stand des Kirchenbuch-Abgleichs: `neu`, `da`, `wahr`, `ab` oder leer. */
+  fund(id) { return this.funde.get(id) || ''; }
   siblings(id) { const { couple } = this.parents(id); return couple ? this.children(couple).filter((k) => k !== id) : []; }
   ended(c) { return ['Scheidung', 'Annullierung', 'Trennung'].includes(c.end_status); }
   /** Gilt als lebend: kein Todesdatum, keine Todesursache und nicht vor mehr als 110 Jahren geboren. */

@@ -46,7 +46,7 @@ after(() => { server?.kill(); if (dir) fs.rmSync(dir, { recursive: true, force: 
 const root1 = "st.person = [...(await data()).p.values()].find((p) => p.name === 'Person1 Muster').id";
 const many = (paper, landscape) => `saveOptions('desc', { ...printOptions('desc'), mode: 'many', paper: '${paper}', landscape: ${landscape} }); await go('desc')`;
 const cases = {
-  Ahnentafel: ["await go('anc')", 1], Nachkommentafel: ["await go('desc')", 1], 'Eingerückte Liste': ["await go('odt')", 2], Verwandtschaft: ["await go('kin')", 2],
+  Ahnentafel: ["await go('anc')", 1], Nachkommentafel: ["await go('desc')", 1], Stammbaum: ["await go('baum')", 1], 'Eingerückte Liste': ["await go('odt')", 2], Verwandtschaft: ["await go('kin')", 2],
   Kalender: ["await go('cal')", 1], Familienblatt: ["await go('fgs')", 1], Liste: ["await go('list')", 2],
   Familienseite: ["await go('family'); await openPreview(); if (!document.querySelector('.fit').style.transform) throw 'nicht eingepasst'", 1],
   'Plakat A4 quer': [many('A4', true), 3], 'Plakat A4 hoch': [many('A4', false), 3], 'Plakat A5 quer': [many('A5', true), 3], 'Plakat A3 hoch': [many('A3', false), 2],

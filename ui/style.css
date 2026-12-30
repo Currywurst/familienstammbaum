@@ -38,7 +38,7 @@ select{appearance:none;background:#fff url(bild/pfeil-ab.png) right 6px center/1
 #menu details button:hover:not(:disabled){background:var(--acc);color:#fff}
 #menu hr{border:0;border-top:1px solid #808080;border-bottom:1px solid #fff;margin:3px 1px}
 #tools{background:var(--chrome);border-top:1px solid #fff;border-bottom:1px solid #000;display:flex;flex-wrap:wrap;padding:2px 3px}
-#tools button{width:clamp(42px,(100vw - 8px)/18,54px);height:46px;min-height:0;padding:2px 0 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-size:clamp(9.5px,1.35vw,11.5px);white-space:nowrap}
+#tools button{width:clamp(42px,(100vw - 8px)/19,54px);height:46px;min-height:0;padding:2px 0 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-size:clamp(9.5px,1.35vw,11.5px);white-space:nowrap}
 #tools button[hidden]{display:none}
 #tools button[aria-pressed=true]{box-shadow:var(--ab);background:repeating-conic-gradient(#fff 0 25%,#c0c0c0 0 50%) 0 0/2px 2px}
 main{flex:1;overflow:auto;padding:12px;outline:0}
@@ -197,3 +197,8 @@ input.quelle,textarea.quelle{background-image:linear-gradient(225deg,#800080 7px
 .b>.opt,.b>div>.opt{grid-template-columns:minmax(180px,1fr) minmax(0,1.2fr)}
 .hinweis{font-size:.9em}
 dialog#jahr{width:360px}
+/* Gezeichneter Stammbaum */
+.baum{cursor:grab;user-select:none;-webkit-user-select:none}.baum:active{cursor:grabbing}.baum g[data-id]{cursor:pointer}.baum g[data-id]:hover>path{stroke:#000;stroke-width:2}
+.leg{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:14px}.leg i{width:22px;height:13px;border:1.5px solid;border-radius:7px 0 7px 0}.leg i:not(:first-child),.leg b{margin-left:8px}
+input.kb{color:#1f5fbf}
+.doc .pvp:has(>.fest){width:max-content;min-width:100%}.doc .fest{width:calc(100vw - 46px)}.leg.klein-text{font-size:12.5px;flex:none}

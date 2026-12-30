@@ -110,6 +110,14 @@ def leiste():
     baum(d, False, ROT)
     ende()
 
+    d, ende = neu("baum")
+    d.polygon([(13, 24), (17, 20), (18, 11), (23, 11), (24, 20), (28, 24)], fill="#905020", outline=K)
+    for x, y, r in ((10, 11, 6), (31, 11, 6), (15, 6, 6), (26, 6, 6), (20, 9, 6)):
+        d.ellipse((x - r, y - r, x + r, y + r), fill=GRUEN, outline=DGRUEN)
+    for x, y in ((9, 9), (14, 4), (21, 7), (28, 4), (32, 10), (16, 12), (25, 12)):
+        d.rectangle((x - 1, y, x + 2, y + 1), fill=GELB)
+    ende()
+
     d, ende = neu("odt")
     blatt(d)
     for i, (x, n, f) in enumerate(((11, 11, NAVY), (13, 13, LILA), (15, 11, LILA), (17, 11, LILA), (13, 12, LILA), (15, 9, LILA))):

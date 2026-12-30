@@ -1,8 +1,8 @@
 'use strict';
 // Alle Ausgaben des alten Programms: Listen, Familienblatt, Kalender, Etiketten, Sammelalbum.
 // Jede Funktion liefert Seiten aus einfachen Zeichenbefehlen. Bildschirm und Papier zeigen dasselbe.
-/* global modern, inset, Satz, sheet, paginate, layout, boxesOf, lead, MM, COMMON, PRINT_DEFAULTS, font, wrap, picture, age, dateKey, MONTHS, yearOf, range, fold */
-if (typeof module !== 'undefined') Object.assign(globalThis, require('./druck.js'), require('./daten.js'));
+/* global modern, inset, Satz, sheet, paginate, layout, boxesOf, lead, MM, COMMON, PRINT_DEFAULTS, font, wrap, picture, age, dateKey, MONTHS, yearOf, range, fold, baumTafel */
+if (typeof module !== 'undefined') Object.assign(globalThis, require('./druck.js'), require('./daten.js'), require('./baum.js'));
 
 const LIST_FORMATS = { custom: 'Selbstdefinierte Liste', marriage: 'Heirat', errors: 'Datenfehler', medical: 'Medizinische Informationen', address: 'Adresse', birthdays: 'Geburtstage der Personen, die noch am Leben sind', parents: 'Elternschaft' };
 const LIST_TITLES = { custom: 'Liste', marriage: 'Heiratsliste', errors: 'Mögliche Datenfehler', medical: 'Liste mit medizinischen Informationen', address: 'Adressenliste', birthdays: 'Geburtstagsliste', parents: 'Elternliste' };
@@ -17,6 +17,7 @@ const ALBUM = { '3x2': [3, 2], '2x2': [2, 2], '2u1': null, '2x3': [2, 3], '3x3':
 const SIZE10 = { text: { s: 10 }, name: { f: 'Times New Roman', s: 10 }, head: { s: 11 }, title: { s: 18 }, foot: { s: 10 }, page: { s: 10 } };
 const DEFAULTS = {
   ...PRINT_DEFAULTS,
+  baum: { ...PRINT_DEFAULTS.anc, tree: 'alle', mates: true, marks: true, mode: 'one', landscape: true, zoom: 'fit', border: 'kein', back: 'Weiß', margin: 0.7, fonts: { name: { s: 8.5 }, text: { f: 'Arial', s: 6.5 }, title: { s: 18 } } },
   odt: { ...COMMON, items: ['years'], fonts: { name: { f: 'Times New Roman', s: 8, b: 0 } }, border: 'einfach', gens: 99, indent: '.', indentCm: 0.6, numbers: true, firstGen: 1, maxLines: 0, blankLines: 0, spouses: true, repeat: true, direct: null, siblings: false },
   kin: { ...COMMON, fonts: SIZE10, items: ['birth'], grade: 'both', limit: true, up: 9, down: 9, cousins: 9, nearest: true, natural: false, sort: 'az', who: 'all', lines: false, nameOpt: { format: 2 } },
   list: { ...COMMON, fonts: SIZE10, format: 'custom', items: ['name', 'birth', 'death'], sort: 'az', who: 'all', caps: false, empty: false, lines: true, colWidth: 0, nameOpt: { format: 2 }, labels: 'ohne' },
@@ -25,13 +26,14 @@ const DEFAULTS = {
   cal: { ...COMMON, fonts: { head: { s: 12 }, title: { s: 18 } }, border: 'doppelt', borderColor: 'Dunkelgrün', landscape: true, margin: 1, year: 0, month: -1, born: true, wed: true, ages: true, livingOnly: false, who: 'all', nameOpt: { nick: false }, box: 'rechteck' },
   book: { ...COMMON, layout: '2x2', own: [2, 2], sort: 'eigene', titleLine: true, dateLine: false, kindLine: false, textLine: false, pics: 'all' },
 };
-const DOC_NAMES = { anc: 'Ahnentafel', desc: 'Nachkommentafel', odt: 'Eingerückte Nachkommenliste', kin: 'Verwandtschaftsliste', cal: 'Kalender', fgs: 'Familienblatt', list: 'Liste', lab: 'Etiketten/Karten', book: 'Sammelalbum', family: 'Familienseite' };
+const DOC_NAMES = { anc: 'Ahnentafel', desc: 'Nachkommentafel', baum: 'Stammbaum', odt: 'Eingerückte Nachkommenliste', kin: 'Verwandtschaftsliste', cal: 'Kalender', fgs: 'Familienblatt', list: 'Liste', lab: 'Etiketten/Karten', book: 'Sammelalbum', family: 'Familienseite' };
 
 function autoTitle(kind, db, ctx, o) {
   const n = () => db.name(db.p.get(ctx.person));
   switch (kind) {
     case 'anc': return `Vorfahren von ${n()}`;
     case 'desc': case 'odt': return o.direct ? `Direkte Nachkommen von ${n()} bis ${db.name(db.p.get(o.direct))}` : `Nachkommen von ${n()}`;
+    case 'baum': return o.tree === 'alle' ? 'Unser Stammbaum' : `Stammbaum: ${o.tree === 'anc' ? 'Vorfahren' : 'Nachkommen'} von ${n()}`;
     case 'kin': return `Verwandte von ${n()}`;
     case 'list': return LIST_TITLES[o.format];
     case 'fgs': return 'Familienblatt';
@@ -45,8 +47,8 @@ const people = (db, ctx, o) => db.sort(o.who === 'group' ? (ctx.group || []).fil
 /** Vollständiges Dokument. `ctx`: person, couple, group, albumCouple. */
 function report(kind, db, ctx, o, width) {
   const title = kind === 'lab' || kind === 'cal' ? '' : o.titleMode === 'own' ? o.title : autoTitle(kind, db, ctx, o);
-  if (kind === 'anc' || kind === 'desc') {
-    const t = layout(kind, boxesOf(kind, db, ctx.person, o), o, width);
+  if (kind === 'anc' || kind === 'desc' || kind === 'baum') {
+    const t = kind === 'baum' ? baumTafel(db, ctx, o, width) : layout(kind, boxesOf(kind, db, ctx.person, o), o, width);
     if (o.mode === 'many' && o.border !== 'kein') inset(t, 16);
     const l = paginate(t, o, title);
     return { ...l, title, tree: t, pages: l.pages.map((tile) => ({ tile })) };

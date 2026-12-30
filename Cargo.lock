@@ -3078,7 +3078,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "stammbaum-app"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
@@ -3092,7 +3092,7 @@ dependencies = [
 
 [[package]]
 name = "stammbaum-cli"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "serde_json",
  "stammbaum-core",
@@ -3102,7 +3102,7 @@ dependencies = [
 
 [[package]]
 name = "stammbaum-core"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "chrono",
  "rusqlite",
@@ -3117,7 +3117,7 @@ dependencies = [
 
 [[package]]
 name = "stammbaum-legacy"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "cfb 0.17.0",
 ]
