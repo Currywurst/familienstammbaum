@@ -18,7 +18,10 @@ async function start(url, { width = 1440, height = 900 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stammbaum-chrome-'));
   const p = spawn(chrome(), ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, `--window-size=${width},${height}`, '--no-first-run', '--no-default-browser-check', '--disable-background-networking', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const gone = new Promise((r) => { p.on('exit', r); p.on('error', r); });
-  const end = async () => { p.kill('SIGKILL'); await gone; fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); };
+  const end = async () => { p.kill('SIGKILL'); await gone;
+    // Hilfsprozesse von Chrome schreiben manchmal noch kurz weiter. Ein Rest im Zwischenordner ist kein Testfehler.
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (e) { console.error(`Zwischenordner bleibt liegen: ${e.message}`); }
+  };
   try { return await connect(p, gone, end, url, width, height); } catch (e) { await end(); throw e; }
 }
 async function connect(p, gone, end, url, width, height) {
