@@ -169,5 +169,6 @@ test('Großer Bestand: 20000 Personen in vertretbarer Zeit', () => {
   x.kinship(19000);
   b.report('list', x, ctx, opt('list', {}), width);
   const ms = performance.now() - t0;
-  assert.ok(ms < 8000, `${Math.round(ms)} ms`);
+  // Die Mietrechner von GitHub sind mehrfach langsamer als ein üblicher Rechner.
+  assert.ok(ms < (process.env.CI ? 25000 : 8000), `${Math.round(ms)} ms`);
 });

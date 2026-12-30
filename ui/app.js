@@ -327,6 +327,7 @@ async function show() {
   const [top, label] = [v.scrollTop, document.activeElement?.getAttribute('aria-label')];
   const same = v.dataset.view === st.view;
   v.replaceChildren(el);
+  v.querySelectorAll('.fit').forEach((e) => e.fit());
   // Tafeln öffnen sich bei der gewählten Person.
   if (['anc', 'desc'].includes(st.view) && !(same && v.dataset.person === String(st.person))) v.querySelector(`[data-id="${st.person}"]`)?.scrollIntoView({ block: 'center', inline: 'center' });
   const jump = v.scrollTop;
