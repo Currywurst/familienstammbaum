@@ -171,11 +171,11 @@ async function familySheet(r) {
   live.querySelectorAll('.noprint, .ib').forEach((e) => e.remove());
   live.querySelectorAll('input, select').forEach((e) => { if (e.placeholder && !e.value) (e.closest('.k') || e).remove(); else e.replaceWith(h('span', { className: 'val' }, e.value)); });
   const body = h('div', { className: 'fit' }, live);
-  // Kein requestAnimationFrame: das bleibt aus, solange das Fenster verdeckt oder verkleinert ist.
-  setTimeout(() => {
+  // `show` ruft das gleich nach dem Einhängen auf: Ein sofort folgender Druck darf kein unskaliertes Blatt erwischen.
+  body.fit = () => {
     const [w, ht] = [(r.pw - 2 * r.m) * 96 / 25.4, (r.ph - 2 * r.m - r.head - r.foot) * 96 / 25.4];
     body.style.transform = `scale(calc(${Math.min(w / body.offsetWidth, ht / body.offsetHeight)} * var(--k)))`;
-  }, 20);
+  };
   return body;
 }
 

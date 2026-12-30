@@ -48,7 +48,7 @@ const many = (paper, landscape) => `saveOptions('desc', { ...printOptions('desc'
 const cases = {
   Ahnentafel: ["await go('anc')", 1], Nachkommentafel: ["await go('desc')", 1], 'Eingerückte Liste': ["await go('odt')", 2], Verwandtschaft: ["await go('kin')", 2],
   Kalender: ["await go('cal')", 1], Familienblatt: ["await go('fgs')", 1], Liste: ["await go('list')", 2],
-  Familienseite: ["await go('family'); await openPreview()", 1],
+  Familienseite: ["await go('family'); await openPreview(); if (!document.querySelector('.fit').style.transform) throw 'nicht eingepasst'", 1],
   'Plakat A4 quer': [many('A4', true), 3], 'Plakat A4 hoch': [many('A4', false), 3], 'Plakat A5 quer': [many('A5', true), 3], 'Plakat A3 hoch': [many('A3', false), 2],
 };
 test('Mac: jedes Dokument druckt genau seine Blätter, keines leer', { skip, concurrency: 4 }, async (t) => {

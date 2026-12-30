@@ -21,7 +21,7 @@ final class Druck: NSObject, WKNavigationDelegate {
   }
   func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-      let js = "\(a[2]); await new Promise((r) => setTimeout(r, 300)); return [document.querySelectorAll('.slot').length, ...st.paper]"
+      let js = "\(a[2]); return [document.querySelectorAll('.slot').length, ...st.paper]"
       w.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { r in
         guard case .success(let n) = r else { print("Fehler: \(r)"); exit(2) }
         let v = (n as! [NSNumber]).map(\.doubleValue)
