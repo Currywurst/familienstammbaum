@@ -165,19 +165,20 @@ fn start_family_creates_couple_and_person_at_once() {
     let k = f.family();
     let before = (f.count("couple"), f.count("person"));
     // Clara ist eine Frau, ihr Platz ist belegt; dabei entsteht nichts.
-    refused(f.s.start_family(U, Origin::Partner(k.clara), Some((Role::Partner2, "Zu Viel"))));
-    refused(f.s.start_family(U, Origin::Partner(k.clara), Some((Role::Partner1, " "))));
+    refused(f.s.start_family(U, Origin::Partner(k.clara), Some((Role::Partner2, "Zu Viel", "W"))));
+    refused(f.s.start_family(U, Origin::Partner(k.clara), Some((Role::Partner1, " ", "W"))));
     refused(f.s.start_family(U, Origin::Partner(9999), None));
-    refused(f.s.start_family(U, Origin::Child(9999), Some((Role::Partner1, "Niemand"))));
+    refused(f.s.start_family(U, Origin::Child(9999), Some((Role::Partner1, "Niemand", "W"))));
     assert_eq!((f.count("couple"), f.count("person")), before);
-    let c = f.s.start_family(U, Origin::Partner(k.clara), Some((Role::Partner1, "Emil Neu"))).unwrap();
+    let c = f.s.start_family(U, Origin::Partner(k.clara), Some((Role::Partner1, "Emil Neu", "W"))).unwrap();
     let page = f.s.family(c).unwrap();
     assert_eq!((page["partner1"]["name"].as_str(), page["partner1"]["sex"].as_str()), (Some("Emil Neu"), Some("M")));
     assert_eq!(page["partner2"]["id"], k.clara);
     let last = f.s.undo_candidate(U).unwrap().unwrap();
     f.s.revert(U, last).unwrap();
     assert_eq!((f.count("couple"), f.count("person")), before);
-    let up = f.s.start_family(U, Origin::Child(k.anton), Some((Role::Child, "Bruder Beispiel"))).unwrap();
-    assert_eq!(f.s.family(up).unwrap()["children"].as_array().unwrap().len(), 2);
+    let up = f.s.start_family(U, Origin::Child(k.anton), Some((Role::Child, "Bruder Beispiel", "M"))).unwrap();
+    let kids = f.s.family(up).unwrap()["children"].clone();
+    assert_eq!((kids.as_array().unwrap().len(), kids[1]["sex"].as_str()), (2, Some("M")));
     assert_eq!(f.s.couple_for(k.anton).unwrap(), Some(k.couple));
 }

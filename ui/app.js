@@ -190,21 +190,29 @@ const views = {
     const at = (x, y, w, kid, cls = '') => h('div', { className: `a ${cls}`, style: `left:calc(var(--u)*${x});top:calc(var(--v)*${y});width:calc(var(--u)*${w})` }, kid);
     const label = (x, y, w, t, cls = 'e') => at(x, y, w, t, `l ${cls}`);
     const off = () => h('input', { disabled: true, 'aria-hidden': 'true' });
-    const focus = (p) => () => { if (p) { st.person = p.id; } };
+    const fuss = (...l) => $('#fuss').replaceChildren(...l.map((t) => h('span', {}, t)));
+    const zeige = (p) => fuss(...db.footer(p.id, f.children.includes(p)));
+    const focus = (p) => () => { st.person = p.id; zeige(p); };
+    // Mit der Tab-Taste geht es nach einem neuen Namen in dessen nächstes Feld, das es erst nach dem Speichern gibt.
+    const neuerName = (o, next) => {
+      const el = field({ ...o, value: '', after: async () => { const tab = el.dataset.tab; await show(); const n = tab && document.querySelector(`#view [aria-label="${next}"], #view [aria-label^="${next} "]`); if (n) { n.focus(); n.select(); } } });
+      el.addEventListener('keydown', (e) => { el.dataset.tab = e.key === 'Tab' && !e.shiftKey ? 'ja' : ''; });
+      return el;
+    };
     // Die Tab-Taste geht wie im alten Programm nur durch die Eingabefelder.
     const ib = (x, y, ic, full, title, f2) => at(x, y, 13, h('button', { type: 'button', tabIndex: -1, title, 'aria-label': title, disabled: !f2, onclick: f2 && guard(f2) }, pict(`${ic}-${full ? 'voll' : 'leer'}`)), 'ib');
     const hasMore = (p) => p.events.length || p.notes.length || ['alias', 'title', 'occupation', 'medical', 'cause_of_death', 'street1', 'city', 'phone', 'reference_no'].some((k) => p[k]);
     const partner = (p, first) => {
       const l = `${first ? w.husband : w.wife}:`, y = first ? 12 : 64;
       // Ohne Person bleibt alles außer dem Namen grau, wie im alten Programm.
-      if (!p) return [label(3, y, 50, l), at(55, y, 137, field({ label: `${l} Name`, value: '', placeholder: 'Name eingeben', save: (_, name) => (neu ? found(f, first ? 'partner1' : 'partner2', name) : act('fill_partner', { couple: f.id, first, name })), after: () => show() })),
+      if (!p) return [label(3, y, 50, l), at(55, y, 137, neuerName({ label: `${l} Name`, placeholder: 'Name eingeben', save: (_, name) => (neu ? found(f, first ? 'partner1' : 'partner2', name) : act('fill_partner', { couple: f.id, first, name })) }, `${l} Geburtsdatum:`)),
         [[193, 'Mehr', 20, 214, 'mehr'], [229, 'Album', 23, 253, 'album'], [267, 'Ehepartner', 38, 306, first ? 'frau' : 'mann']].map(([x, t, wd, bx, ic]) => [label(x, y, wd, t, 'e noprint aus'), ib(bx, y, ic, false, `${t} (${l} noch nicht eingetragen)`)]),
         ['Geburtsdatum:', 'Sterbedatum:'].map((t, i) => [label(1, y + 16 * (i + 1), 52, t, 'e aus'), at(55, y + 16 * (i + 1), 76, off()), label(132, y + 16 * (i + 1), 15, w.place, 'c aus'), at(149, y + 16 * (i + 1), 169, off())])];
       return h('div', { onfocusin: focus(p) }, label(3, y, 50, l), at(55, y, 137, rowField('person', p, 'name', `${l} Name`)),
         label(193, y, 20, 'Mehr', 'e noprint'), ib(214, y, 'mehr', hasMore(p), `Mehr zu ${p.name}`, () => more(p.id)),
         label(229, y, 23, 'Album', 'e noprint'), ib(253, y, 'album', p.media.length, `Album von ${p.name}`, () => album({ person: p.id })),
         label(267, y, 38, 'Ehepartner', `e noprint${f.partner1 && f.partner2 || p.couples.length > 1 ? '' : ' aus'}`), ib(306, y, first ? 'frau' : 'mann', p.couples.length > 1, `Andere Ehepartner von ${p.name}`, f.partner1 && f.partner2 || p.couples.length > 1 ? () => otherSpouses(p.id) : null),
-        [['Geburtsdatum:', 'birth'], ['Sterbedatum:', 'death']].map(([t, k], i) => [label(1, y + 16 * (i + 1), 52, t), at(55, y + 16 * (i + 1), 76, rowField('person', p, `${k}_date`, `${t} ${p.name}`)),
+        [['Geburtsdatum:', 'birth'], ['Sterbedatum:', 'death']].map(([t, k], i) => [label(1, y + 16 * (i + 1), 52, t), at(55, y + 16 * (i + 1), 76, rowField('person', p, `${k}_date`, `${l} ${t} ${p.name}`)),
           label(132, y + 16 * (i + 1), 15, w.place, 'c'), at(149, y + 16 * (i + 1), 169, rowField('person', p, `${k}_place`, `Ort, ${t} ${p.name}`))]));
     };
     const kid = (p, i) => h('div', { className: 'k', onfocusin: focus(p) }, h('span', { className: 'n' }, `${i + 1}.`), rowField('person', p, 'name', `Kind ${i + 1} Name`),
@@ -212,8 +220,9 @@ const views = {
       h('span', { className: 'ib' }, h('button', { type: 'button', tabIndex: -1, title: `Mehr zu ${p.name}`, 'aria-label': `Mehr zu ${p.name}`, onclick: guard(() => more(p.id)) }, pict(`mehr-${hasMore(p) ? 'voll' : 'leer'}`))),
       h('span', { className: 'ib' }, h('button', { type: 'button', tabIndex: -1, title: `Album von ${p.name}`, 'aria-label': `Album von ${p.name}`, onclick: guard(() => album({ person: p.id })) }, pict(`album-${p.media.length ? 'voll' : 'leer'}`))));
     const idle = () => ['mehr', 'album'].map((ic) => h('span', { className: 'ib' }, h('button', { type: 'button', disabled: true, 'aria-hidden': 'true' }, pict(`${ic}-leer`))));
-    const blank = h('div', { className: 'k' }, h('span', { className: 'n aus' }, `${f.children.length + 1}.`),
-      field({ label: 'Neues Kind Name', value: '', placeholder: 'Neues Kind', save: (_, name) => (neu ? found(f, 'child', name) : act('add_child', { couple: f.id, name, sex: '' })), after: () => show() }), off(), off(), ...idle());
+    const kindName = neuerName({ label: 'Neues Kind Name', placeholder: 'Neues Kind', save: (_, name) => (neu ? found(f, 'child', name, db.sexOf(name)) : act('add_child', { couple: f.id, name, sex: db.sexOf(name) })) }, `Kind ${f.children.length + 1} Geschlecht`);
+    nachname(kindName, db, db.p.get(f.partner1?.id)?.family);
+    const blank = h('div', { className: 'k', onfocusin: () => fuss('', '', '') }, h('span', { className: 'n aus' }, `${f.children.length + 1}.`), kindName, off(), off(), ...idle());
     // Vier Zeilen sind immer zu sehen.
     const empties = Array.from({ length: Math.max(0, 3 - f.children.length) }, (_, i) => h('div', { className: 'k noprint' }, h('span', { className: 'n aus' }, `${f.children.length + 2 + i}.`), off(), off(), off(), ...idle()));
     const kids = h('div', { className: 'kids' }, f.children.map(kid), blank, empties);
@@ -236,11 +245,14 @@ const views = {
     };
     kids.addEventListener('scroll', draw);
     draw();
+    const jetzt = [f.partner1, f.partner2, ...f.children].find((p) => p?.id === st.person);
+    if (jetzt) zeige(jetzt);
+    const ehe = () => fuss('', f.children.length ? `Kinder: ${f.children.length}` : '', '');
     const wed = f.partner1 && f.partner2 || f.children.length || f.start_date || f.start_place || f.start_status || f.media.length || f.notes.length ? '' : ' aus';
     return h('div', { className: 'fam' }, h('div', { className: 'karte' }, ['ol', 'or', 'ul', 'ur'].map((e) => h('img', { src: `bild/ecke-${e}.png`, alt: '', className: `ecke ${e}` })), ['o', 'r', 'u', 'l'].map((e) => h('i', { className: `rand r${e}` })), h('div', { className: 'innen' },
       partner(f.partner1, true), partner(f.partner2, false),
-      label(3, 116, 71, `${w.marriage}, Datum:`, `e${wed}`), at(78, 116, 80, neu ? off() : rowField('couple', f, 'start_date', 'Heiratsdatum')), label(170, 116, 57, 'Anfangsstatus:', `e${wed}`), at(230, 116, 88, neu ? off() : rowField('couple', f, 'start_status', 'Anfangsstatus', { options: st.status.statuses })),
-      label(3, 132, 71, `${w.marriage}, Ort:`, `e${wed}`), at(78, 132, 151, neu ? off() : rowField('couple', f, 'start_place', 'Heiratsort')), label(233, 132, 20, 'Mehr', `e noprint${wed}`), ib(255, 132, 'mehr', f.end_date || f.end_status || f.end_place || f.other_date || f.other_place || f.notes.length, 'Mehr zur Ehe', neu ? null : () => moreCouple(f)),
+      label(3, 116, 71, `${w.marriage}, Datum:`, `e${wed}`), h('div', { onfocusin: ehe }, at(78, 116, 80, neu ? off() : rowField('couple', f, 'start_date', 'Heiratsdatum')), label(170, 116, 57, 'Anfangsstatus:', `e${wed}`), at(230, 116, 88, neu ? off() : rowField('couple', f, 'start_status', 'Anfangsstatus', { options: st.status.statuses }))),
+      label(3, 132, 71, `${w.marriage}, Ort:`, `e${wed}`), h('div', { onfocusin: ehe }, at(78, 132, 151, neu ? off() : rowField('couple', f, 'start_place', 'Heiratsort'))), label(233, 132, 20, 'Mehr', `e noprint${wed}`), ib(255, 132, 'mehr', f.end_date || f.end_status || f.end_place || f.other_date || f.other_place || f.notes.length, 'Mehr zur Ehe', neu ? null : () => moreCouple(f)),
       label(270, 132, 35, 'Album', `e noprint${wed}`), ib(306, 132, 'album', f.media.length, 'Album zur Heirat', neu ? null : () => album({ couple: f.id })),
       label(51, 146, 107, 'Kinder', 'c'), label(155, 146, 26, 'M/W', 'c'), label(176, 146, 90, 'Geburtsdatum', 'c'), box, kids)), tabs);
   },
@@ -326,6 +338,7 @@ async function show() {
   if (same && label) [...v.querySelectorAll('[aria-label]')].find((e) => e.getAttribute('aria-label') === label)?.focus({ preventScroll: true });
   document.querySelectorAll('#tools button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === (st.view === 'preview' ? st.preview : st.view))));
   document.querySelectorAll('#tools [data-v=groesser],#tools [data-v=kleiner]').forEach((b) => { b.hidden = !st.info.length; });
+  if (st.view !== 'family') $('#fuss').replaceChildren();
   $('#info').replaceChildren(...st.info.map((t) => h('span', {}, t)));
   await refreshStatus();
   await checkEntries();
@@ -366,14 +379,32 @@ async function familyPage() {
   return f;
 }
 /** Legt das Paar einer neuen Seite an, samt der ersten eingetragenen Person. Liefert das Paar. */
-async function found(f, role, name) {
+async function found(f, role, name, sex = '') {
   if (f.id === null) {
     const neu = st.neu;
-    f.id = await act('start_family', { origin: neu, role, name });
+    f.id = await act('start_family', { origin: neu, role, name, sex });
     // `von`: Nach „Rückgängig“ geht es wieder auf die neue Seite.
     Object.assign(st, { couple: f.id, neu: null, von: { couple: f.id, neu } });
   }
   return f.id;
+}
+/** Ergänzt beim Tippen den Nachnamen des Vaters wie im alten Programm. Er steht markiert da: Entf oder ein anderer Nachname ersetzt ihn. */
+function nachname(el, db, family) {
+  if (!family) return;
+  let gemeldet = true;
+  const bekannt = new Set(db.t.person.map((p) => fold(p.family)).filter(Boolean));
+  el.addEventListener('input', (e) => {
+    const v = el.value, teile = v.trim().split(/\s+/), letztes = teile.at(-1);
+    if (!e.inputType?.startsWith('insert') || el.selectionEnd !== v.length || !letztes) return;
+    const anfang = teile.length > 1 && !v.endsWith(' ') && fold(family).startsWith(fold(letztes)) && family.length >= letztes.length;
+    if (!anfang && teile.length > 1 && bekannt.has(fold(letztes))) return;
+    el.value = anfang ? v + family.slice(letztes.length) : `${v}${v.endsWith(' ') ? '' : ' '}${family}`;
+    el.setSelectionRange(v.length, el.value.length);
+    gemeldet = false;
+  });
+  // Nach einer Ergänzung meldet der Browser die Änderung nicht zuverlässig selbst.
+  el.addEventListener('change', () => { gemeldet = true; });
+  el.addEventListener('blur', () => { if (!gemeldet) el.dispatchEvent(new Event('change')); });
 }
 const NOCH_LEER = 'Auf dieser neuen Seite ist noch nichts gespeichert. Trag zuerst einen Namen ein.';
 /** Personenindex; liefert die gewählte Person oder null. */

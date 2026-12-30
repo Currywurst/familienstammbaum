@@ -365,11 +365,11 @@ impl Store {
 
     /// Erste Eingabe auf einer neuen Familienseite. Vorgegeben ist die Person, von der aus die Seite geöffnet
     /// wurde, entweder als Partner oder als Kind. Paar und eingetragene Person entstehen in einem Schritt,
-    /// bis dahin steht nichts in der Datei. Liefert das Paar.
-    pub fn start_family(&mut self, user: &str, origin: Origin, entry: Option<(Role, &str)>) -> Result<i64> {
+    /// bis dahin steht nichts in der Datei. Das Geschlecht zählt nur beim Kind. Liefert das Paar.
+    pub fn start_family(&mut self, user: &str, origin: Origin, entry: Option<(Role, &str, &str)>) -> Result<i64> {
         let action = match (&origin, &entry) {
             (Origin::Child(_), _) => "Eltern angelegt",
-            (_, Some((Role::Child, _))) => "Kind hinzugefügt",
+            (_, Some((Role::Child, ..))) => "Kind hinzugefügt",
             _ => "Ehepartner hinzugefügt",
         };
         self.edit(user, action, |tx| {
@@ -383,7 +383,7 @@ impl Store {
                 Origin::Child(p) => children.push(p),
                 Origin::Partner(p) => slots[usize::from(sex == "W")] = Some(p),
             }
-            if let Some((role, name)) = entry {
+            if let Some((role, name, sex)) = entry {
                 let slot = match role {
                     Role::Partner1 => 0,
                     Role::Partner2 => 1,
@@ -392,7 +392,7 @@ impl Store {
                 if slots.get(slot).is_some_and(Option::is_some) {
                     return Err(Error::user("Der Platz ist inzwischen belegt."));
                 }
-                let new = new_person(tx, name, ["M", "W", ""][slot])?;
+                let new = new_person(tx, name, ["M", "W", sex][slot])?;
                 match slots.get_mut(slot) {
                     Some(s) => *s = Some(new),
                     None => children.push(new),

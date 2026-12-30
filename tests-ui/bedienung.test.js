@@ -400,6 +400,37 @@ describe('Bedienung im Browser', { skip, concurrency: Math.max(1, Math.min(4, Ma
     digest();
   });
 
+  test('Neues Kind: Nachname des Vaters, Geschlecht nur bei eindeutigem Vornamen, Fußzeile', { timeout: 120000 }, async (t) => {
+    const { b, clean, digest } = await start(t);
+    const tippe = async (text, taste) => { for (const c of text) await b.send('Input.insertText', { text: c }); if (taste) { for (const type of ['rawKeyDown', 'keyUp']) await b.send('Input.dispatchKeyEvent', { type, key: taste, code: taste, windowsVirtualKeyCode: { Tab: 9, Delete: 46, Enter: 13 }[taste] }); await new Promise((r) => setTimeout(r, 700)); } };
+    const jetzt = () => b.run(async () => { await ruhe(); return [document.activeElement.getAttribute('aria-label'), document.activeElement.value, [...document.querySelectorAll('#fuss span')].map((s) => s.textContent)]; });
+    const frei = () => b.run(async () => { feld('Neues Kind Name').focus(); });
+    const out = await b.run(async () => {
+      const karl = await id('Karl Muster');
+      await familyOf({ id: karl }); feld('Ehemann: Name').focus(); await ruhe();
+      const f = () => [...document.querySelectorAll('#fuss span')].map((s) => s.textContent), l = [f()];
+      feld('Kind 1 Name').focus(); l.push(f()); feld('Heiratsdatum').focus(); l.push(f());
+      await familyOf({ id: await id('Otto Muster') }); feld('Ehemann: Name').focus(); l.push(f());
+      await familyOf({ id: karl });
+      // Otto kommt danach zweimal vor, beide männlich.
+      await act('add_person', { name: 'Otto Probe', sex: 'M' }); await go('family');
+      return l;
+    });
+    assert.deepEqual(out, [['Eltern: ', 'Kinder: 2', 'Ehepartner: 1'], ['Ehepartner: Ina Beispiel', 'Kinder: 1', 'Ehepartner: 1'], ['', 'Kinder: 2', ''], ['Eltern: Lia Probe und Karl Muster', 'Kinder: 1', 'Ehepartner: 1']]);
+    await frei(); await tippe('Otto');
+    assert.deepEqual((await jetzt()).slice(0, 2), ['Neues Kind Name', 'Otto Muster']);
+    await tippe('', 'Tab');
+    assert.deepEqual(await jetzt(), ['Kind 3 Geschlecht', 'M', ['Ehepartner: ', '', '']]);
+    await frei(); await tippe('Zoe Marie', 'Tab');
+    assert.deepEqual((await jetzt()).slice(0, 2), ['Kind 4 Geschlecht', '']);
+    await frei(); await tippe('Hans Beispiel', 'Tab');
+    await frei(); await tippe('Udo', 'Delete'); await tippe('', 'Enter');
+    await frei(); await tippe('Ida Mu', 'Tab');
+    assert.deepEqual(await b.run(async () => (await familyPage()).children.slice(2).map((k) => k.name + k.sex)), ['Otto MusterM', 'Zoe Marie Muster', 'Hans Beispiel', 'Udo', 'Ida Muster']);
+    await clean();
+    digest();
+  });
+
   test('Neue Familienseite: Menü „Personen“ und mehrere Elternpaare', { timeout: 120000 }, async (t) => {
     const { b, clean, digest } = await start(t);
     const r = await b.run(async () => {

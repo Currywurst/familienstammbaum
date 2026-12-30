@@ -102,6 +102,18 @@ class Bestand {
   date(iso) { return dateText(iso, this.settings); }
   /** Paare einer Person, das bevorzugte zuerst. */
   couples(id) { return this.own.get(id) || []; }
+  /** Geschlecht nach dem Vornamen, sofern er im Bestand mehrfach und nur bei einem Geschlecht vorkommt. */
+  sexOf(name) {
+    const erster = (n) => fold(n).split(/[\s-]+/)[0], wort = erster(name);
+    const l = wort ? this.t.person.filter((p) => p.sex && erster(p.given) === wort) : [];
+    return l.length > 1 && l.every((p) => p.sex === l[0].sex) ? l[0].sex : '';
+  }
+  /** Text der Fußzeile zu einer Person auf der Familienseite, wie im alten Programm: Eltern bei Partnern, Ehepartner bei Kindern. */
+  footer(id, child) {
+    const name = (i) => (this.p.has(i) ? this.name(this.p.get(i)) : ''), cs = this.couples(id), { father, mother } = this.parents(id);
+    const mates = cs.map((c) => this.partner(c, id)).filter(Boolean), kids = new Set(cs.flatMap((c) => this.children(c))).size;
+    return [child ? `Ehepartner: ${name(mates[0])}` : `Eltern: ${[mother, father].map(name).filter(Boolean).join(' und ')}`, kids ? `Kinder: ${kids}` : '', mates.length ? `Ehepartner: ${mates.length}` : ''];
+  }
   partner(c, id) { return c.partner1 === id ? c.partner2 : c.partner1; }
   children(c, by) {
     const hide = !by ? null : c.partner1 === by ? 'hide_father' : 'hide_mother';
