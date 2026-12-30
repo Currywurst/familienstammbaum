@@ -22,9 +22,11 @@ async function start(t) {
   fs.copyFileSync(path.join(root, 'crates/core/tests/data/fassung2.stammbaum'), path.join(dir, 'start.stammbaum'));
   fs.writeFileSync(path.join(dir, 'muster.ged'), GED);
   const server = spawn(bin, ['testserver', path.join(dir, 'start.stammbaum'), path.join(root, 'ui'), String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
-  await new Promise((r) => server.stdout.once('data', r));
-  const b = await open(url);
-  t.after(async () => { await b.close(); server.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+  let b;
+  // Vor dem ersten Warten anmelden: Ein übrig gebliebener Kern hielte sonst den ganzen Prüflauf offen.
+  t.after(async () => { try { await b?.close(); } finally { server.kill(); fs.rmSync(dir, { recursive: true, force: true }); } });
+  await new Promise((ok, no) => { server.stdout.once('data', ok); server.once('exit', (c) => no(new Error(`Kern hat sich beendet: ${c}`))); });
+  b = await open(url);
   const target = path.join(dir, 'muster.stammbaum');
   await b.run("localStorage.setItem('user', 'Test')");
   await b.run((s, d) => fetch('/call', { method: 'POST', body: JSON.stringify({ cmd: 'import_gedcom', args: { user: 'Test', source: s, target: d } }) }).then((r) => r.json()), path.join(dir, 'muster.ged'), target);
