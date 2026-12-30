@@ -8,7 +8,7 @@ Aufbau, Tests, Ausgaben und Erweiterungen. Zur Übersicht für Anwender: [README
 |---|---|
 | `crates/legacy` | liest die alte Datei, schreibt nie |
 | `crates/core` | Familiendatei (SQLite), Historie, Sicherung, Übernahme, Erweiterungen |
-| `crates/cli` | Werkzeug `stammbaum`: `uebernehmen`, `pruefen`, `sichern`, `testserver` |
+| `crates/cli` | Werkzeug `stammbaum`: `uebernehmen`, `pruefen`, `sichern`, `--mcp`, `testserver` |
 | `app` | Desktop-Programm (Tauri) |
 | `ui` | Oberfläche, ohne Fremdbibliotheken |
 
@@ -59,6 +59,12 @@ Der Weg über den Store ruht derzeit. `store.yml` baut von Hand gestartet oder b
 Die Kennungen von dort („Produktidentität“) stehen als Projektvariablen `STORE_NAME`, `STORE_HERAUSGEBER`, `STORE_ANZEIGE` und `STORE_HERAUSGEBERNAME`. Sie sind nicht geheim. Fehlen sie, entsteht ein Testpaket. Der Store verlangt vorn mindestens eine 1, deshalb wird aus 0.1.3 dort 1.1.3.0.
 
 `release/lizenzen.js` sammelt die Lizenztexte aller Bausteine, sie liegen jedem Paket als `LIZENZEN.txt` bei.
+
+## KI-Anbindung
+
+`crates/core/src/ki.rs` spricht MCP über Ein- und Ausgabe, in der Fassung 2026-07-28 und in den älteren mit `initialize`. Das KI-Programm startet dafür das Programm mit `--mcp <ki.json>`, ohne Fenster. `ki.json` liegt im Datenordner des Programms und hält fest, welche Datei mit welchen Teilen freigegeben ist. Jede Anfrage liest sie neu und baut im Arbeitsspeicher eine bereinigte Kopie; nur darauf laufen die Abfragen.
+
+Neue Felder gehören erst nach Überlegung in `TABELLEN`. Wer noch lebt, schätzt `living`: im Zweifel gilt jemand als lebend.
 
 ## Regeln
 

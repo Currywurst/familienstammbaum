@@ -124,6 +124,16 @@ async fn update_install(app: AppHandle, version: String, progress: tauri::ipc::C
 }
 
 fn main() {
+    // Von einem KI-Programm gestartet: kein Fenster, nur lesen. Siehe `stammbaum_core::ki`.
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|a| a == "--mcp") {
+        let config = args.next().unwrap_or_default();
+        let (i, o) = (std::io::stdin().lock(), std::io::stdout().lock());
+        if let Err(e) = stammbaum_core::ki::serve(config.as_ref(), i, o) {
+            eprintln!("{e}");
+        }
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())

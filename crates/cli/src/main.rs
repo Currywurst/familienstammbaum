@@ -4,11 +4,12 @@ use serde_json::{json, Value};
 use stammbaum_core::{api::App, backup, import, Store};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 const HELP: &str = "stammbaum uebernehmen <ALT.FTW> <neu.stammbaum>\n\
 stammbaum pruefen <datei.stammbaum>\n\
 stammbaum sichern <datei.stammbaum>\n\
+stammbaum --mcp <ki.json>   liest für KI-Programme, was im Programm freigegeben ist\n\
 stammbaum testserver <datei.stammbaum> <ui-ordner> <port>   nur für Entwicklung, nur dieser Rechner";
 
 fn main() {
@@ -22,6 +23,10 @@ fn main() {
         ["sichern", f] => Store::open(Path::new(f))
             .and_then(|s| backup::create(&s, "Hand"))
             .map(|b| println!("gesichert und geprüft: {}", b.file)),
+        ["--mcp", config] => {
+            let (i, o) = (std::io::stdin().lock(), std::io::stdout().lock());
+            stammbaum_core::ki::serve(Path::new(config), i, o).map_err(Into::into)
+        }
         ["testserver", f, ui, port] => return serve(f, Path::new(ui), port),
         _ => {
             eprintln!("{HELP}");
@@ -44,7 +49,7 @@ fn take_over(from: &str, to: &str) -> stammbaum_core::Result<()> {
 }
 
 fn serve(file: &str, ui: &Path, port: &str) {
-    let mut app = App::new(PathBuf::from("plugins"));
+    let mut app = App::new(Path::new(file).with_file_name("plugins"));
     app.open(Path::new(file)).expect("Datei öffnen");
     let port: u16 = port.parse().expect("Port");
     let l = TcpListener::bind(("127.0.0.1", port)).expect("Port belegt");

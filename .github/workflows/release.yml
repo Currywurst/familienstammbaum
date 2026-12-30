@@ -85,6 +85,10 @@ jobs:
             throw 'Bedienung unter Windows fehlgeschlagen'
           }
           Stop-Process $p
+          # Dasselbe Programm ohne Fenster, wie es ein KI-Programm startet.
+          @{ an = $true; datei = "$env:TEMP\Muster.stammbaum" } | ConvertTo-Json | Set-Content "$env:TEMP/ki.json"
+          node release/ki.js $exe.FullName "$env:TEMP/ki.json"
+          if ($LASTEXITCODE) { throw 'KI-Anbindung unter Windows fehlgeschlagen' }
       - if: matrix.name == 'windows' && !cancelled()
         uses: actions/upload-artifact@v4
         with:

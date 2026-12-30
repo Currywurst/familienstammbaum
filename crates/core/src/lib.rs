@@ -7,6 +7,7 @@ pub mod edit;
 mod error;
 pub mod gedcom;
 pub mod import;
+pub mod ki;
 pub mod merge;
 mod migrate;
 pub mod model;

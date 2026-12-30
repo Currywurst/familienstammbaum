@@ -431,6 +431,32 @@ describe('Bedienung im Browser', { skip, concurrency: Math.max(1, Math.min(4, Ma
     digest();
   });
 
+  test('KI-Anbindung: ab Werk aus, Freigabe gilt sofort und nur für diese Datei', { timeout: 120000 }, async (t) => {
+    const { b, dir, clean, digest } = await start(t);
+    const config = path.join(dir, 'ki.json');
+    const frage = () => { const l = execFileSync(bin, ['--mcp', config], { encoding: 'utf8', input: `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'personen_suchen', arguments: { text: 'muster' } } })}\n` }); return JSON.parse(l).result; };
+    const haken = (n, an) => b.run(async (i, on) => { const c = document.querySelectorAll('#dlg input[type=checkbox]')[i]; if (c.checked !== on) c.click(); await ruhe(); return document.querySelectorAll('#dlg input[type=checkbox]').length; }, n, an);
+    assert.equal(frage().isError, true);
+    await b.run(async () => { await menu('Voreinst.', 'KI-Anbindung'); });
+    assert.equal(await b.run("document.querySelectorAll('#dlg input[type=checkbox]').length"), 1);
+    assert.equal(await haken(0, true), 3);
+    assert.equal(frage().isError, true);
+    await b.run(async () => { await knopf('OK'); });
+    const ohne = JSON.parse(frage().content[0].text).treffer;
+    await b.run(async () => { await menu('Voreinst.', 'KI-Anbindung'); });
+    await haken(1, true);
+    const text = await b.run(async () => { await knopf('Verbinden...'); return $('#dlg').textContent; });
+    assert.match(text, /--mcp/);
+    const mit = JSON.parse(frage().content[0].text).treffer;
+    assert.ok(mit > ohne, `${mit} ${ohne}`);
+    await b.run(async () => { await knopf('Schließen'); await menu('Voreinst.', 'KI-Anbindung'); });
+    await haken(0, false);
+    await b.run(async () => { await knopf('OK'); meldung(); });
+    assert.equal(frage().isError, true);
+    await clean();
+    digest();
+  });
+
   test('Neue Familienseite: Menü „Personen“ und mehrere Elternpaare', { timeout: 120000 }, async (t) => {
     const { b, clean, digest } = await start(t);
     const r = await b.run(async () => {

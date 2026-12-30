@@ -71,6 +71,12 @@ In der Vorschau stellst du Inhalt, Aufbau, Rahmen und Größe ein und siehst sof
 
 </details>
 
+### Neu: Fragen an die KI
+
+„Wer hatte die meisten Söhne?“, „Welche Vornamen kommen am häufigsten vor?“, „Bei wem fehlen die Eltern?“ Auf Wunsch beantwortet ein KI-Programm wie Claude solche Fragen zu deiner Familiendatei. Einschalten unter „Voreinst.“, „KI-Anbindung...“, dort auf „Verbinden...“.
+
+Die KI kann nur lesen. Lebende Personen und Notizen bleiben verborgen, bis du sie eigens freigibst. Was die KI liest, geht an ihren Anbieter. Mehr dazu unter [Datenschutz](docs/DATENSCHUTZ.md).
+
 ### Neu: Verlauf und geprüfte Sicherungen
 
 Das Programm hält fest, wer wann was geändert hat, und Änderungen lassen sich einzeln zurücksetzen. Sicherungen entstehen von selbst. Jede wird nach dem Schreiben geöffnet und mit der Familiendatei verglichen.

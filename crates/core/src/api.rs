@@ -4,7 +4,7 @@
 use crate::edit::Owner;
 use crate::error::{Error, Result};
 use crate::model::{Origin, Role};
-use crate::{backup, date, gedcom, import, plugin, Store};
+use crate::{backup, date, gedcom, import, ki, plugin, Store};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -284,6 +284,15 @@ enum Cmd {
     Restore {
         file: String,
     },
+    /// Stand der KI-Anbindung und was die KI bei dieser Freigabe sähe.
+    KiStatus,
+    KiSet {
+        an: bool,
+        lebende: bool,
+        notizen: bool,
+    },
+    /// Trägt die Anbindung in Claude Desktop ein.
+    KiClaude,
     Plugins,
     RunPlugin {
         id: String,
@@ -450,6 +459,17 @@ impl App {
             Cmd::BackupNow => js(backup::create(s, "Hand")?),
             Cmd::Backups => js(backup::list(&backup::dir_for(s))?),
             Cmd::Restore { file } => js(backup::restore(s, &file)?),
+            Cmd::KiStatus => ki_status(s, plugins),
+            Cmd::KiSet { an, lebende, notizen } => {
+                let datei = std::path::absolute(s.path())?;
+                ki::Freigabe { an, lebende, notizen, datei }.save(&ki_config(plugins)?)?;
+                ki_status(s, plugins)
+            }
+            Cmd::KiClaude => {
+                let settings = ki::claude_config()
+                    .ok_or_else(|| Error::user("Claude Desktop wurde auf diesem Rechner nicht gefunden."))?;
+                js(ki::register(&settings, &ki::entry(&std::env::current_exe()?, &ki_config(plugins)?))?)
+            }
             Cmd::Plugins => js(plugin::list(plugins)?),
             Cmd::RunPlugin { id } => js(plugin::run(s, plugins, &id)?),
             Cmd::ApplyPlugin { user, id, proposals } => js(plugin::apply(s, &user, &id, &proposals)?),
@@ -460,6 +480,26 @@ impl App {
             | Cmd::ParseDate { .. } => Ok(Value::Null),
         }
     }
+}
+
+fn ki_config(plugins: &Path) -> Result<PathBuf> {
+    Ok(std::path::absolute(plugins)?.with_file_name("ki.json"))
+}
+
+fn ki_status(s: &Store, plugins: &Path) -> Result<Value> {
+    let config = ki_config(plugins)?;
+    let f = ki::Freigabe::load(&config);
+    let datei = std::path::absolute(s.path())?;
+    let hier = f.datei == datei;
+    let seen = ki::Auszug::read(&ki::Freigabe { an: true, lebende: false, notizen: false, datei })?;
+    let entry = ki::entry(&std::env::current_exe()?, &config);
+    let known = ki::claude_config().map(|p| {
+        let v: Value = std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        v["mcpServers"]["familienstammbaum"] == entry
+    });
+    Ok(
+        json!({ "freigabe": f, "hier": hier, "personen": seen.personen, "lebende": seen.verborgen, "eintrag": entry, "claude": known }),
+    )
 }
 
 /// Zwischenordner neben den Sicherungen; Familiendaten landen so nie in einem öffentlichen Ordner.

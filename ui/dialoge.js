@@ -441,8 +441,44 @@ async function installUpdate(u) {
     throw e;
   }
 }
+/** Freigabe der Familiendatei für KI-Programme (MCP). Nur lesend, ab Werk aus. */
+async function kiDialog() {
+  let s = await call('ki_status');
+  const an = s.hier && s.freigabe.an, w = { an, lebende: an && s.freigabe.lebende, notizen: an && s.freigabe.notizen };
+  const box = h('div', { className: 'gruppe' });
+  const exe = s.eintrag.command, lose = /AppTranslocation|^\/Volumes\//.test(exe);
+  const kopie = (t, text) => btn(t, async () => { await navigator.clipboard.writeText(text); toast('Kopiert.', true); });
+  const wahl = (k, t, hint) => { const c = check(t, w[k], (v) => { w[k] = v; draw(); }); return h('div', {}, c, h('p', { className: 'klein' }, hint)); };
+  const draw = () => {
+    const nur = `${s.lebende} von ${s.personen} Personen leben vermutlich noch.`;
+    box.replaceChildren(
+      h('p', {}, 'Ein KI-Programm wie Claude kann Fragen zu deiner Familiendatei beantworten, zum Beispiel „Wer hatte die meisten Söhne?“. Es kann nur lesen und nichts ändern.'),
+      h('p', {}, h('b', {}, 'Was die KI liest, geht an ihren Anbieter.'), ' Adressen, Telefonnummern, medizinische Angaben und Bilder gibt das Programm nie heraus.'),
+      ...(s.freigabe.an && !s.hier ? [h('p', {}, `Zurzeit ist eine andere Datei freigegeben: ${s.freigabe.datei}. Mit OK gilt die Auswahl hier nur noch für die geöffnete Datei.`)] : []),
+      wahl('an', 'Diese Familiendatei für KI-Programme freigeben', 'Lässt sich jederzeit wieder abschalten und wirkt sofort.'),
+      ...(w.an ? [
+        wahl('lebende', 'Auch lebende Personen', `${nur} Ohne Haken sieht die KI von ihnen nur, dass es sie gibt. Frag sie am besten vorher.`),
+        wahl('notizen', 'Auch Notizen, Quellen und Texte zu Ereignissen', 'Darin können auch Namen lebender Personen stehen.'),
+      ] : []));
+  };
+  draw();
+  const speichern = async () => { s = await call('ki_set', w); };
+  const verbinden = () => dialog('Mit KI-Programm verbinden', h('div', { className: 'gruppe' },
+    lose && h('p', {}, h('b', {}, 'Bitte das Programm zuerst in den Ordner „Programme“ ziehen und von dort starten.'), ' Sonst findet die KI es später nicht mehr.'),
+    h('h2', {}, 'Claude Desktop'),
+    s.claude === null ? h('p', {}, 'Auf diesem Rechner nicht gefunden. In Claude lässt sich der Eintrag unter Einstellungen, Entwickler, „Konfiguration bearbeiten“ von Hand einfügen.')
+      : h('p', {}, s.claude ? 'Ist eingetragen. Falls die Anbindung in Claude fehlt, Claude ganz beenden und neu starten.' : 'Der Knopf trägt die Anbindung in die Einstellungen von Claude ein. Danach Claude ganz beenden und neu starten.'),
+    h('div', { className: 'row' }, s.claude === false ? btn('In Claude eintragen', async () => { await call('ki_claude'); s = await call('ki_status'); toast('Eingetragen. Bitte Claude ganz beenden und neu starten.', true); verbinden(); }, true) : null,
+      kopie('Eintrag kopieren', JSON.stringify({ mcpServers: { familienstammbaum: s.eintrag } }, null, 2))),
+    h('h2', {}, 'Claude Code'), h('p', {}, 'Diesen Befehl in das Terminal einfügen:'),
+    h('div', { className: 'row' }, kopie('Befehl kopieren', ['claude mcp add --scope user familienstammbaum --', ...[exe, ...s.eintrag.args].map((x) => `"${x}"`)].join(' '))),
+    h('h2', {}, 'Andere Programme'), h('p', {}, 'Jedes Programm, das MCP über „stdio“ unterstützt, kann dieselben Angaben verwenden:'),
+    h('pre', { style: 'white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px' }, `${exe}\n${s.eintrag.args.join('\n')}`)), [btn('Schließen', close, true)]);
+  dialog('KI-Anbindung', box, [btn('OK', async () => { await speichern(); close(); toast(w.an ? 'Die Familiendatei ist für KI-Programme freigegeben.' : 'Die KI-Anbindung ist ausgeschaltet.', true); }, true),
+    btn('Verbinden...', async () => { await speichern(); verbinden(); }), cancel()]);
+}
 function helpDialog() {
   const rows = [['F2', 'Personenindex öffnen, Name tippen, Eingabetaste'], ['Strg+S', 'Nach Person suchen'], ['Strg+Q', 'Quelle zum aktuellen Feld'], ['Strg+Z', 'Letzten Vorgang rückgängig machen'], ['Strg+D', 'Drucken'], ['Strg+N / Strg+F', 'Neue Familiendatei / Familiendatei öffnen'], ['Alt+F1', 'Familiendateistatus'], ['Eingabetaste', 'Feld übernehmen'], ['Esc', 'Eingabe im Feld verwerfen']];
-  const more = [['Daten eingeben', 'Alles wird beim Verlassen des Feldes gespeichert. Daten gehen als 12.3.1921, März 1921, 1921, ca. 1900, vor 1900, nach 1900, 1700-1799 oder ? für nicht bekannt.'], ['Zu Eltern und Kindern', 'Die Reiter am rechten Rand der Familienseite führen zu den Eltern und zu den Familien der Kinder.'], ['Tafeln und Listen', 'Doppelklick auf einen Namen öffnet die Familienseite. „Inhalt“ und „Format“ bestimmen, was darin steht und wie es aussieht.'], ['Viele auf einmal drucken', '„Datei“, „Stapeldrucken“: dasselbe Dokument für ausgewählte Personen.'], ['Etwas ging schief', '„Rückgängig“ nimmt Vorgänge einzeln zurück. Der Verlauf zeigt, wer wann was geändert hat. Unter „Sichern“ liegen geprüfte Sicherungen.']];
+  const more = [['Daten eingeben', 'Alles wird beim Verlassen des Feldes gespeichert. Daten gehen als 12.3.1921, März 1921, 1921, ca. 1900, vor 1900, nach 1900, 1700-1799 oder ? für nicht bekannt.'], ['Zu Eltern und Kindern', 'Die Reiter am rechten Rand der Familienseite führen zu den Eltern und zu den Familien der Kinder.'], ['KI-Anbindung', 'Unter „Voreinst.“ lässt sich die Familiendatei für KI-Programme wie Claude freigeben, nur zum Lesen. Ab Werk ist das ausgeschaltet.'], ['Tafeln und Listen', 'Doppelklick auf einen Namen öffnet die Familienseite. „Inhalt“ und „Format“ bestimmen, was darin steht und wie es aussieht.'], ['Viele auf einmal drucken', '„Datei“, „Stapeldrucken“: dasselbe Dokument für ausgewählte Personen.'], ['Etwas ging schief', '„Rückgängig“ nimmt Vorgänge einzeln zurück. Der Verlauf zeigt, wer wann was geändert hat. Unter „Sichern“ liegen geprüfte Sicherungen.']];
   dialog('Hilfe', [h('h2', { style: 'margin-top:0' }, 'Tasten'), h('table', {}, h('tbody', {}, rows.map(([a, b]) => h('tr', {}, h('th', { scope: 'row' }, a), h('td', {}, b))))), more.map(([a, b]) => [h('h2', {}, a), h('p', {}, b)]), h('p', {}, 'Auf dem Mac steht die Befehlstaste (⌘) für Strg.')], [btn('Schließen', close, true)]);
 }
