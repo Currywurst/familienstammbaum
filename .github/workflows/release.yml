@@ -53,6 +53,8 @@ jobs:
         run: |
           app=$(find ${{ matrix.out }}/macos -maxdepth 1 -name '*.app' | head -1)
           cp crates/core/tests/data/fassung2.stammbaum "$RUNNER_TEMP/Muster.stammbaum"
+          # Das Muster hat den Aufbau einer älteren Ausgabe; das Öffnen stellt es um.
+          cargo run -q -p stammbaum-cli -- pruefen "$RUNNER_TEMP/Muster.stammbaum"
           echo "{\"an\":true,\"datei\":\"$RUNNER_TEMP/Muster.stammbaum\"}" > "$RUNNER_TEMP/ki.json"
           node release/ki.js "$(find "$app/Contents/MacOS" -type f | head -1)" "$RUNNER_TEMP/ki.json"
       - name: Unter Windows installieren und starten
